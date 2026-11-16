@@ -322,6 +322,29 @@ def main() -> int:
     _gap_r = ap.width() - (_bc + _brand.width() // 2)
     assert abs(_gap_l - _gap_r) <= 12, \
         f"「关于」页品牌行没有居中：左 {_gap_l} / 右 {_gap_r}"
+    # 2026-11-16 用户第二次反馈「怎么还是偏上啊」：要的是 **logo + 软件介绍
+    # 作为一个整体垂直居中**，不是顶部对齐。v11 只给卡片夹 stretch（品牌块
+    # 留在顶部 → 中间空一大片），v12 把两条 stretch 全删了（→ 顶部对齐），
+    # 连错两版。这里守「滚动区内的 首尾两条 stretch 高度相等」＝ 整块居中。
+    from PySide6.QtWidgets import QScrollArea as _QSA
+    _sc = ap.findChild(_QSA, "PlainScroll")
+    assert _sc is not None, "「关于」页没有 #PlainScroll 滚动区"
+    _inner = _sc.widget()
+    _lv = _inner.layout()
+    assert _lv.count() >= 3, "「关于」页滚动区里的内容结构不对（少于 3 项）"
+    _first, _last = _lv.itemAt(0), _lv.itemAt(_lv.count() - 1)
+    assert _first.spacerItem() is not None and _last.spacerItem() is not None, \
+        "「关于」页滚动区首尾必须是 stretch（否则整块内容不会垂直居中）"
+    _g_top = _first.geometry().height()
+    _g_bot = _last.geometry().height()
+    assert abs(_g_top - _g_bot) <= 4, (
+        f"「关于」页整块内容没有垂直居中：上留白 {_g_top} / 下留白 {_g_bot}"
+        f"（首尾两条 stretch 必须夹住「品牌块 + 卡片」整段）")
+    # 品牌块不得留在滚动区外面：留在外面就永远贴顶（v12 的错法）
+    _scroll_top = _sc.mapTo(ap, _sc.rect().topLeft()).y()
+    _brand_in_ap = _brand.mapTo(ap, _brand.rect().topLeft()).y()
+    assert _brand_in_ap >= _scroll_top, \
+        "「关于」页品牌块跑到滚动区外了 —— 那样它不会跟着一起垂直居中"
     # 2026-11-16 用户要求：更新记录全部移出软件（塞在页面上太臃肿），
     # 只留 logo 信息 + 简单的软件介绍；历史改记在项目根的 CHANGELOG.md。
     # 守住这条 —— 别哪天又有人把版本列表塞回来。
