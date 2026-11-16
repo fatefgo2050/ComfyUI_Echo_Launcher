@@ -1,14 +1,16 @@
-"""「关于」页 —— **居中版式**（v11：只留 logo 与软件介绍）。
+"""「关于」页 —— **页头左对齐 + 品牌块居中**（v12：补回页标题，正文紧贴品牌块）。
 
-## 版式
+## 版式（自下而上三层）
 
-整页**水平居中**：品牌块（logo 在上，名称 / 版本徽标 / 副标题依次在下）居中，
-下方的「软件介绍」卡片正文同样居中；内容整体在视口里**垂直居中**（上下各一条 stretch）。
+    页面标题      「关于」在**左上角**（widgets.page_header 默认左对齐版式，
+                  和其它页一致；v11 曾把它去掉，结果整页没有读法）
+    品牌块        LogoBadge(72) + 名称 + 版本徽标 + 副标题，**全部水平居中**
+    软件介绍      1 段定位 + 若干条「● 能力」，卡片正文居中，**紧贴品牌块**
 
 ## 1 节（2026-11-16 用户要求）
 
-    品牌块（页头，非卡片）  LogoBadge(72) + 名称 + 版本徽标 + 副标题，全部居中
-    软件介绍          1 段定位 + 若干条「● 能力」，居中
+    品牌块（非卡片，钉在滚动区外）  LogoBadge(72) + 名称 + 版本徽标 + 副标题，居中
+    软件介绍                     1 段定位 + 若干条「● 能力」，居中
 
 **更新记录已移出软件**：原先「版本更新」那一节把 5 个版本、35 条改动全塞在页面上，
 用户反馈「看着有些臃肿」。现在历史写在项目根的 `CHANGELOG.md`，
@@ -18,7 +20,7 @@
 历史：v1 撑满大卡 → v2 居中悬浮面板 → v3 贴左网格 → v4 整页居中 → v5 单一居中大框 →
 v6/v7 手绘稿「大框 + 多节、正文居中」→ v8 照搬旧窗口 → v9 卡片栈（作废「居中特例」）→
 v9.1 去掉 `page_header`（「品牌即页头」）→ v10 正文精简为两节 →
-**v11（现在，删掉版本更新、整页居中）**。
+v11 删掉版本更新、整页垂直居中 → **v12（现在，补回左上角页标题，取消垂直居中）**。
 
 ## 关键实现（踩过的坑，别改）
 
@@ -45,7 +47,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QLabel, QScrollArea, QVBoxLayout,
 
 from comfyui_echo import APP_TITLE, __version__
 from . import style
-from .widgets import LogoBadge, card, plain_box
+from .widgets import LogoBadge, card, page_header, plain_box
 
 BRAND_LOGO = 72         # 品牌块 logo 边长（原窗口 84；用户要求「适当缩小」，取 72）
 TAGLINE = "本地 ComfyUI 管理面板"
@@ -134,11 +136,12 @@ SECTIONS = [
 
 
 def _brand_row() -> QWidget:
-    """品牌块 —— **本页的页头**（不是卡片），**竖排居中**：logo 在上，
-    名称 / 版本徽标 + 副标题依次在下。
+    """品牌块 —— **竖排居中**：logo 在上，名称 / 版本徽标 + 副标题依次在下。
 
-    它钉在滚动区**外面**，滚到哪一屏都在；这一页因此不需要 `widgets.page_header()`
-    —— 「关于」这个标题由它承担（见文件头）。"""
+    它钉在滚动区**外面**，滚到哪一屏都在。**它不再兼任页头**：v11 曾把
+    `widgets.page_header()` 去掉、让品牌块顶替页标题，结果整页没有读法
+    （用户 2026-11-16 反馈「排版格式不对」）。现在左上角有正常的「关于」
+    标题行，品牌块只负责居中展示 logo 与名称。"""
     box = plain_box()
     v = QVBoxLayout(box)
     v.setContentsMargins(0, 0, 0, 0)
@@ -171,7 +174,7 @@ def _brand_row() -> QWidget:
 
 
 class AboutPage(QWidget):
-    """「关于」页。版式 = 品牌块 + 单节卡片，整页居中（见文件头）。"""
+    """「关于」页。版式 = 页标题（左上）+ 品牌块（居中）+ 单节卡片（见文件头）。"""
 
     def __init__(self, ctx):
         super().__init__()
@@ -181,7 +184,12 @@ class AboutPage(QWidget):
         v.setContentsMargins(16, 14, 16, 12)
         v.setSpacing(10)
 
-        # 页头 = 品牌块（**不是卡片，也没有单独的「关于」标题行**，见文件头）。
+        # 页标题：**左上角**，和插件 / 市场 / 模型 / 媒体 / 内核 / 设置各页同一套
+        # `widgets.page_header()` 默认（左对齐）版式。v11 曾把这一行省掉、
+        # 让品牌块顶替页标题，用户反馈「排版格式不对」——没有标题行整页就没有读法。
+        page_header(v, "关于", "软件定位与能力概览")
+
+        # 品牌块（**不是卡片**）：logo + 名称 + 版本徽标 + 副标题，整体水平居中。
         # 钉在滚动区外，滚到哪一屏都在。
         v.addWidget(_brand_row())
 
@@ -197,8 +205,10 @@ class AboutPage(QWidget):
         lv.setContentsMargins(0, 0, 8, 0)       # 右侧留出滚动条的位置
         lv.setSpacing(CARD_GAP)
 
-        # 上下各一条 stretch：内容少时**垂直居中**，多了才从中间往外撑（然后滚动）。
-        lv.addStretch(1)
+        # ⛔ **不要**在卡片前加 `addStretch(1)`：那是 v11 的「整页垂直居中」，
+        # 视口高时会把卡片推到中间，品牌块与卡片之间空出一大片，用户明确说
+        # 「排版格式不对」。这里让卡片**紧贴品牌块**往下排，只剩末尾一条
+        # stretch 吸掉多余高度（否则卡片会被纵向拉伸）。
         self._cards = []
         for title, body in SECTIONS:
             frame, lay = card(title)

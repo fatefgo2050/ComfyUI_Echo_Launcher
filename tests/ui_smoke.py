@@ -305,6 +305,23 @@ def main() -> int:
     body = "\n".join(lab.text() for lab in ap.findChildren(QLabel)
                      if lab.objectName() in ("AboutText", "AboutNote", "CardTitle"))
     assert "软件介绍" in body, "「关于」页正文缺少「软件介绍」"
+    # 2026-11-16 用户反馈「排版格式不对」：v11 把页标题拿掉、让品牌块顶替页头，
+    # 结果整页没有读法。现在左上角必须有正常的页标题行（和别的页同一套
+    # `widgets.page_header`），品牌块只负责居中。
+    _pt = ap.findChild(QLabel, "PageTitle")
+    assert _pt is not None and _pt.text() == "关于", \
+        "「关于」页左上角缺少页标题（#PageTitle 应为「关于」）"
+    _pp = _pt.mapTo(ap, _pt.rect().topLeft())
+    assert _pp.x() < 200 and _pp.y() < 60, \
+        f"「关于」页标题不在左上角：({_pp.x()}, {_pp.y()})"
+    # 品牌块（logo + 名称）必须居中：左右两侧留白差不超过 12px
+    _brand = ap.findChild(QLabel, "AboutTitle")
+    assert _brand is not None, "「关于」页没有品牌行（#AboutTitle）"
+    _bc = _brand.mapTo(ap, _brand.rect().center()).x()
+    _gap_l = _bc - _brand.width() // 2
+    _gap_r = ap.width() - (_bc + _brand.width() // 2)
+    assert abs(_gap_l - _gap_r) <= 12, \
+        f"「关于」页品牌行没有居中：左 {_gap_l} / 右 {_gap_r}"
     # 2026-11-16 用户要求：更新记录全部移出软件（塞在页面上太臃肿），
     # 只留 logo 信息 + 简单的软件介绍；历史改记在项目根的 CHANGELOG.md。
     # 守住这条 —— 别哪天又有人把版本列表塞回来。
