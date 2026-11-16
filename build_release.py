@@ -249,6 +249,33 @@ def copy_resources() -> int:
     return _du(dst)
 
 
+#: 随包分发的**公开目录数据**。只放这两个 JSON：
+#: - custom-node-list.json   插件市场目录（2.3 MB）
+#: - extension-node-map.json 官方节点映射表（1.6 MB）
+#: 其余 data/ 下的东西都是**用户本机运行期数据**，绝不能进安装包：
+#: node_mapping_cache.json / media_tags.json / model_notes.sqlite3 / rescue/。
+#: 少了这两份也能跑（market_page 有「刷新目录」会联网拉），但首屏是一片空白，
+#: 用户会以为坏了，所以带上。
+DATA_CATALOGS = ("custom-node-list.json", "extension-node-map.json")
+
+
+def copy_data() -> int:
+    """把公开目录数据放进 dist/data/，返回总字节数。"""
+    src_dir = os.path.join(PROJECT, "data")
+    dst_dir = os.path.join(OUT_DIR, "data")
+    os.makedirs(dst_dir, exist_ok=True)
+    total = 0
+    for name in DATA_CATALOGS:
+        src = os.path.join(src_dir, name)
+        if not os.path.isfile(src):
+            print(f"[!] 缺少目录数据（跳过）：{src}")
+            continue
+        dst = os.path.join(dst_dir, name)
+        shutil.copy2(src, dst)
+        total += os.path.getsize(dst)
+    return total
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="打包 ComfyUI Echo 启动器发布版")
     ap.add_argument("--tool", choices=("pyinstaller", "nuitka"), default="pyinstaller",
@@ -321,6 +348,11 @@ def main() -> int:
         print("[*] 外置 resources/ …")
         res_bytes = copy_resources()
 
+    data_bytes = 0
+    if not opts.no_resources:
+        print("[*] 外置 data/（插件目录 + 官方映射表）…")
+        data_bytes = copy_data()
+
     exe_bytes = _du(final)
     print("\n" + "=" * 72)
     print("发布产物")
@@ -328,7 +360,9 @@ def main() -> int:
     print(f"  {os.path.basename(final):<34}{_mb(exe_bytes)}")
     if res_bytes:
         print(f"  {'resources/':<34}{_mb(res_bytes)}")
-    print(f"  {'合计':<34}{_mb(exe_bytes + res_bytes)}")
+    if data_bytes:
+        print(f"  {'data/':<34}{_mb(data_bytes)}")
+    print(f"  {'合计':<34}{_mb(exe_bytes + res_bytes + data_bytes)}")
     print("-" * 72)
     print("分发：把 dist/ 整个拷给用户；exe 必须与 resources/ 同级。")
     print("=" * 72)
