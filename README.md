@@ -79,11 +79,15 @@
 
 | 文件 | 说明 |
 |---|---|
+| `ComfyUI_Echo_Launcher_v0.1.4_Setup.exe` | **安装版（推荐）**：一路下一步，自动建开始菜单/桌面快捷方式，卸载时可选保留配置与还原点 |
 | `ComfyUI_Echo_Launcher_v0.1.4_windows-x64.zip` | **免安装**：解压后双击 `ComfyUI Echo启动器.exe` 即可（无需安装 Python） |
 | Source code（zip / tar.gz） | GitHub 自动生成，或直接 `git clone` 本仓库 |
 
 - 平台：**Windows 10 / 11（64 位）**。
-- 解压后 `ComfyUI Echo启动器.exe` 与 `resources/` **必须保持同级**，不要只把 exe 单独拷走。
+- 安装版默认装到 `%LOCALAPPDATA%\Programs\ComfyUI Echo`（当前用户目录，**不需要管理员权限**）；也可以自己改成 `D:\` 之类任意位置。
+  - 之所以默认不用 `Program Files`：启动器把配置（`launcher_config.json`）、数据（`data/`）、日志（`logs/`）都放在 exe **同目录**，
+    装在受保护目录里会因写权限不足而无法保存设置。
+- 免安装版解压后 `ComfyUI Echo启动器.exe` 与 `resources/` **必须保持同级**，不要只把 exe 单独拷走。
 
 ## 从源码运行
 
@@ -98,7 +102,14 @@ python -m venv .venv
 打包发布版（单文件 exe + 外置 `resources/`，产物在 `dist/`）：
 
 ```bat
-.venv\Scripts\python.exe build_release.py
+.venv\Scripts\python.exe -m pip install -r dev-requirements.txt
+.venv\Scripts\python.exe build_release.py --tool pyinstaller
+```
+
+打安装包（需要先装 [Inno Setup 6](https://jrsoftware.org/isdl.php)，产物在 `installer/output/`）：
+
+```bat
+"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\ComfyUI_Echo.iss
 ```
 
 无界面自检与工具：
@@ -111,15 +122,20 @@ python -m venv .venv
 ## 目录结构
 
 ```
-comfyui_echo/        界面与业务层（PySide6）
-  core/              配置 / 路径 / 进程 / 插件 / 节点映射 / 模型 / 媒体 …
-  ui/                各页面与全局样式（style.py 是唯一的色板来源）
-echo_launcher/       功能内核：配置 / 模式 / Git / 节点映射 / pip / 媒体 / 模型 / 自更新
-resources/           图标与小资产（随包二进制见发布 ZIP）
-tests/               UI 冒烟 + 最小尺寸 + 端到端自检
-main.py              图形界面入口
-main_cli.py          无界面子命令
-build_release.py     打包发布版
+comfyui_echo/            界面与业务层（PySide6）
+  core/                  配置 / 路径 / 进程 / 插件 / 节点映射 / 模型 / 媒体 …
+  ui/                    各页面与全局样式（style.py 是唯一的色板来源）
+echo_launcher/           功能内核：配置 / 模式 / Git / 节点映射 / pip / 媒体 / 模型 / 自更新
+resources/               图标与随包便携 Git（git/ 体积大，走发布 ZIP 分发，不入源码库）
+docs/screenshots/        README 截图
+tests/                   UI 冒烟 + 最小尺寸 + 端到端自检
+installer/               Inno Setup 安装包脚本 + 官方简体中文语言包
+release/                 打免安装 ZIP / 推送 GitHub Release 的辅助脚本
+main.py                  图形界面入口
+main_cli.py              无界面子命令（selftest / scan / paths / net-check …）
+build_release.py         打包发布版（PyInstaller）
+requirements.txt         运行依赖
+dev-requirements.txt     开发/打包依赖（重建 .venv 用）
 ```
 
 ## 数据与隐私

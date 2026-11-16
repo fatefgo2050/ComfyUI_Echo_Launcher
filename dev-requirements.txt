@@ -1,0 +1,45 @@
+# ComfyUI Echo 启动器 —— 开发/构建环境依赖
+#
+# 「运行时」只需要 requirements.txt 里那几个包；本文件是**开发这个项目本身**要的，
+# 用来重建 .venv（打包、跑测试都要它）。.venv 不入库也不随发布分发。
+#
+# 重建步骤（Windows，项目根目录下）：
+#   python -m venv .venv
+#   .venv\Scripts\python.exe -m pip install --upgrade pip
+#   .venv\Scripts\python.exe -m pip install -r dev-requirements.txt
+#
+# 然后就能：
+#   .venv\Scripts\python.exe main_cli.py selftest        跑自检
+#   .venv\Scripts\python.exe tests\ui_smoke.py           离屏 UI 冒烟
+#   .venv\Scripts\python.exe build_release.py --tool pyinstaller   打 exe
+#
+# 版本锁定为 2026-11-16 打包验证通过的那一套，避免 PyInstaller 突然打包失败。
+
+-r requirements.txt
+
+# ---- 打包 ----
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.8
+altgraph==0.17.5
+pefile==2024.8.26
+pywin32-ctypes==0.2.3
+setuptools==84.0.0
+
+# ---- 可选：备用打包器（本机走不通，见 build_release.py 注释）----
+# Nuitka==4.2.2
+# zstandard==0.25.0
+
+# ---- win11toast 的传递依赖，显式钉住保证可复现 ----
+winrt-runtime==3.2.1
+winrt-Windows.Data.Xml.Dom==3.2.1
+winrt-Windows.Foundation==3.2.1
+winrt-Windows.Foundation.Collections==3.2.1
+winrt-Windows.Globalization==3.2.1
+winrt-Windows.Graphics.Imaging==3.2.1
+winrt-Windows.Media.Core==3.2.1
+winrt-Windows.Media.Ocr==3.2.1
+winrt-Windows.Media.Playback==3.2.1
+winrt-Windows.Media.SpeechSynthesis==3.2.1
+winrt-Windows.Storage==3.2.1
+winrt-Windows.Storage.Streams==3.2.1
+winrt-Windows.UI.Notifications==3.2.1
