@@ -1,0 +1,34 @@
+diff --git a/registry.py b/registry.py
+index c55d3ff..c78d991 100644
+--- a/registry.py
++++ b/registry.py
+@@ -3,7 +3,7 @@ import importlib
+ import json
+ from pathlib import Path
+ 
+-MANIFEST = json.loads((Path(__file__).with_name('node_manifest.json')).read_text())
++MANIFEST = json.loads((Path(__file__).with_name('node_manifest.json')).read_text(encoding='utf-8'))
+ 
+ 
+ def build_registry(package, manifest=MANIFEST):
+diff --git a/web/js/swwan_seed.js b/web/js/swwan_seed.js
+index be8001d..3f4b3bb 100644
+--- a/web/js/swwan_seed.js
++++ b/web/js/swwan_seed.js
+@@ -13,8 +13,15 @@ app.registerExtension({
+     name: 'Swwan.Seed',
+     setup() {
+         const original = api.queuePrompt;
++        // structuredClone throws DataCloneError under the Vue frontend because the
++        // prompt graph is built from reactive Proxies, which are not cloneable.
++        // The payload is JSON anyway, so fall back to a JSON round-trip.
++        const clone = (value) => {
++            try { return structuredClone(value); }
++            catch { return JSON.parse(JSON.stringify(value)); }
++        };
+         api.queuePrompt = async function(number, prompt) {
+-            const copy = structuredClone(prompt);
++            const copy = clone(prompt);
+             const changed = [];
+             for (const [id, entry] of Object.entries(copy.output || {})) {
+                 if (entry.class_type !== 'SwwanSeed') continue;

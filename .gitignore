@@ -1,0 +1,53 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# ---- 构建产物 / 中间物 ----
+dist/
+build/pyinstaller/
+*.spec
+_build_*.py
+
+# ---- 运行期生成的数据（首次运行自动创建，不入库）----
+data/
+logs/
+launcher_config.json
+launcher_config.json.bak
+launcher_config.json.bak_*
+*.log
+
+# ---- 体积较大的随包二进制（随「免安装 ZIP / 安装包」分发，不入源码库）----
+resources/git/
+
+# ---- 安装包 / 发布附件 ----
+# installer/ 里只入库「构建脚本 + 中文语言包」，产物目录排除
+installer/output/
+installer/*.exe
+release/*.zip
+release/*.sha256
+release/ComfyUI_Echo_v*/
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+*.tmp
+
+# ---- 本地产物 / 调试文件 ----
+tools/shots/
+_scratch/
+*.png.bak
+
+# ---- 旧协作工具的内部记忆库（不入公开仓库，本地保留）----
+.workbuddy/
+
+# 内部文档（不入公开仓库）
+交付文档.md
+BUG_REPORT_*.md
+
+# 内部术语表（面向开发者，不入公开仓库）
+术语表.md
