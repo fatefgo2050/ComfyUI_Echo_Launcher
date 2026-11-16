@@ -24,14 +24,14 @@ Swwan:             M registry.py
 ```
 
 **下次再点「更新插件」这两处又会被冲掉。**
-冲掉后用下面命令恢复：
+冲掉后用下面命令恢复（把 `<本项目>` 换成本目录所在路径）：
 
 ```powershell
 cd D:\ComfyUI\ComfyUI\custom_nodes\Comfyui-zhenzhen
-git apply D:\WorkBuddy_Workspace\Comfyui_Echo\_plugin_local_patches\Comfyui-zhenzhen.patch
+git apply <本项目>\_plugin_local_patches\Comfyui-zhenzhen.patch
 
 cd D:\ComfyUI\ComfyUI\custom_nodes\Swwan
-git apply --include=registry.py D:\WorkBuddy_Workspace\Comfyui_Echo\_plugin_local_patches\Swwan.patch
+git apply --include=registry.py <本项目>\_plugin_local_patches\Swwan.patch
 ```
 
 （Swwan 那份要用 `--include` 只应用 `registry.py` 那段，否则第二段已作废的会报冲突。）

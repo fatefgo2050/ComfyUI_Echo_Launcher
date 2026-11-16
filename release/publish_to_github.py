@@ -1,27 +1,30 @@
-"""把 ComfyUI Echo 启动器发布到 GitHub（推源码 -> 建 Release -> 传 ZIP）。
+"""把 ComfyUI Echo 启动器发布到 GitHub（打 tag -> 推源码 -> 建 Release -> 传 ZIP）。
 
 按**版本号**工作，同一份脚本可发任意版本：
 
-    .venv\\Scripts\\python.exe release\\publish_to_github.py --version 0.1.1 --repo fatefgo2050/ComfyUI_Echo_Launcher --token <PAT>
+    python release\\publish_to_github.py --version 0.1.5 --repo fatefgo2050/ComfyUI_Echo_Launcher --token <PAT>
 
 或先设环境变量再跑：
 
     set GITHUB_TOKEN=<PAT>
-    .venv\\Scripts\\python.exe release\\publish_to_github.py --version 0.1.1 --repo fatefgo2050/ComfyUI_Echo_Launcher
+    python release\\publish_to_github.py --version 0.1.5 --repo fatefgo2050/ComfyUI_Echo_Launcher
 
-它读的目录/文件（都在本目录下，按版本拼）：
+⚠ 2026-11-16 起的架构变更：**源码仓就是项目根本身**（项目根有 .git，分支 main），
+不再有 `release\\ComfyUI_Echo_v<版本>\\` 那种「发布暂存仓」。所以本脚本：
 
-    release\\ComfyUI_Echo_v<版本>\\                            发布暂存仓（含 .git）
-    release\\ComfyUI_Echo_v<版本>\\ComfyUI_Echo_Launcher_v<版本>_windows-x64.zip
-    release\\ComfyUI_Echo_v<版本>\\RELEASE_NOTES.md            -> Release 正文
+    - 在**项目根**（本文件的上上级目录）打 tag / 推送 main
+    - ZIP 从 `release\\ComfyUI_Echo_Launcher_v<版本>_windows-x64.zip` 取（make_zip.py 的产物）
+    - Release 正文优先读 `release\\RELEASE_NOTES_v<版本>.md`；没有就从
+      `comfyui_echo/ui/about_page.py` 的 CHANGELOG 里抽 `v<版本>` 那一段
 
-要求 token 具备 `repo` 权限（经典 PAT）或 Contents/Releases 读写（细粒度 PAT）。
+要求 token 具备 `repo` 权限（经典 PAT）或 Contents + Releases 读写（细粒度 PAT）。
 脚本只在本机读写；token 不写进 git 配置（推送用一次性 URL）。
 ⚠ 任何可能带凭据的串打印前都会过 `_redact()`。
 """
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import re
@@ -30,7 +33,8 @@ import sys
 import urllib.error
 import urllib.request
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.abspath(__file__))          # ...\release
+PROJECT = os.path.dirname(HERE)                            # 项目根（就是 git 仓库根）
 API = "https://api.github.com"
 UA = {"User-Agent": "ComfyUI-Echo-Publisher", "Accept": "application/vnd.github+json"}
 
@@ -69,21 +73,67 @@ def _redact(text: str) -> str:
     return re.sub(r"//[^/@\s]+@", "//***@", text)
 
 
+def _git(*args, cwd=PROJECT, capture=True):
+    """跑 git，返回 (returncode, stdout)。"""
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=capture, text=True)
+    return r.returncode, (r.stdout or "").strip()
+
+
+def notes_from_changelog(ver: str) -> str:
+    """从 about_page.py 的 CHANGELOG 里抽 `v<ver>` 那一段，拼成 Markdown 列表。
+
+    用 `ast` 解析而不是正则 —— CHANGELOG 里大量用相邻字符串字面量隐式拼接
+    （`"第一句" "第二句"`），正则会把它们当成两个独立条目。
+    抽不出来就返回空串（调用方退回一个占位正文）。
+    """
+    path = os.path.join(PROJECT, "comfyui_echo", "ui", "about_page.py")
+    if not os.path.isfile(path):
+        return ""
+    try:
+        tree = ast.parse(open(path, encoding="utf-8").read())
+    except SyntaxError:
+        return ""
+    changelog = None
+    for node in tree.body:                      # CHANGELOG 是模块级赋值
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "CHANGELOG" for t in node.targets
+        ):
+            try:
+                changelog = ast.literal_eval(node.value)
+            except ValueError:
+                return ""
+            break
+    if not changelog:
+        return ""
+    for entry in changelog:
+        try:
+            ev, items = entry
+        except (TypeError, ValueError):
+            continue
+        if str(ev).lstrip("v") != ver:
+            continue
+        items = [str(x) for x in items]
+        if not items:
+            return ""
+        return "\n".join([f"## v{ver}", ""] + [f"- {it}" for it in items]) + "\n"
+    return ""
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--version", required=True, help="版本号，如 0.1.1")
+    ap.add_argument("--version", required=True, help="版本号，如 0.1.5")
     ap.add_argument("--repo", required=True, help="owner/name，如 fatefgo2050/ComfyUI_Echo_Launcher")
     ap.add_argument("--token", default=os.environ.get("GITHUB_TOKEN", ""))
     ap.add_argument("--private", action="store_true", help="建为私有仓库（默认公开）")
     ap.add_argument("--skip-push", action="store_true",
                     help="跳过 git push（源码已推送过时用，避免网络中断导致后续步骤不执行）")
+    ap.add_argument("--notes", default="",
+                    help="Release 正文文件；默认找 release\\RELEASE_NOTES_v<版本>.md，再退回 CHANGELOG")
     args = ap.parse_args()
 
     ver = args.version.lstrip("v")
-    repo_dir = os.path.join(HERE, f"ComfyUI_Echo_v{ver}")
-    zip_path = os.path.join(repo_dir, f"ComfyUI_Echo_Launcher_v{ver}_windows-x64.zip")
+    zip_path = os.path.join(HERE, f"ComfyUI_Echo_Launcher_v{ver}_windows-x64.zip")
     sha_path = zip_path + ".sha256"
-    notes_path = os.path.join(repo_dir, "RELEASE_NOTES.md")
     tag = f"v{ver}"
     rel_title = f"ComfyUI Echo 启动器 v{ver}"
     asset_name = os.path.basename(zip_path)
@@ -94,29 +144,47 @@ def main() -> int:
     if "/" not in args.repo:
         print("[x] --repo 需形如 owner/name", file=sys.stderr)
         return 2
-    for p in (repo_dir, zip_path, notes_path):
-        if not os.path.exists(p):
-            print(f"[x] 缺少文件/目录：{p}", file=sys.stderr)
+    if not os.path.isfile(zip_path):
+        print(f"[x] 缺少 ZIP：{zip_path}", file=sys.stderr)
+        print("    先跑 release\\make_zip.py --version " + ver + " --no-stage", file=sys.stderr)
+        return 2
+    if not os.path.isdir(os.path.join(PROJECT, ".git")):
+        print(f"[x] {PROJECT} 不是 git 仓库", file=sys.stderr)
+        return 2
+
+    # ---- Release 正文 ----
+    body = ""
+    notes_path = args.notes
+    if not notes_path:
+        cand = os.path.join(HERE, f"RELEASE_NOTES_v{ver}.md")
+        if os.path.isfile(cand):
+            notes_path = cand
+    if notes_path and os.path.isfile(notes_path):
+        body = open(notes_path, encoding="utf-8").read()
+        print(f"      Release 正文取自 {os.path.relpath(notes_path, PROJECT)}")
+    else:
+        body = notes_from_changelog(ver)
+        if body:
+            print("      Release 正文取自 about_page.py 的 CHANGELOG")
+        else:
+            body = f"## v{ver}\n\n详见项目 README 与更新日志。\n"
+            print("      ⚠ 没找到更新说明，Release 正文用了占位内容")
+
+    # ---- tag ----
+    rc, _ = _git("rev-parse", "-q", "--verify", f"refs/tags/{tag}")
+    if rc != 0:
+        rc2, out = _git("tag", "-a", tag, "-m", f"ComfyUI Echo 启动器 v{ver}")
+        if rc2 != 0:
+            print(f"[x] 打 tag 失败：{out}", file=sys.stderr)
             return 2
-
-    if not os.path.isdir(os.path.join(repo_dir, ".git")):
-        print(f"[x] {repo_dir} 不是 git 仓库（先在里面 git init 并提交）", file=sys.stderr)
-        return 2
-
-    def sh(cmd):
-        print("  $", _redact(" ".join(cmd)))
-        return subprocess.run(cmd, cwd=repo_dir, text=True)
-
-    r = subprocess.run(["git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}"],
-                       cwd=repo_dir, capture_output=True)
-    if r.returncode != 0:
-        print(f"[x] 本地没有 tag {tag}（先 git tag {tag}）", file=sys.stderr)
-        return 2
+        print(f"[0/4] 已创建 tag {tag}")
+    else:
+        print(f"[0/4] tag {tag} 已存在")
 
     owner, name = args.repo.split("/", 1)
     tok = args.token
 
-    print("[1/4] 检查仓库是否存在 …")
+    print("[1/4] 检查远端仓库是否存在 …")
     st, info = api("GET", f"{API}/repos/{owner}/{name}", tok)
     if st == 200:
         print("      已存在，直接使用。")
@@ -138,15 +206,15 @@ def main() -> int:
     if args.skip_push:
         print("[2/4] 跳过推送（--skip-push）")
     else:
-        print("[2/4] 推送源码与标签 …")
+        print("[2/4] 推送源码与标签 …（项目根仓库）")
         push_url = f"https://x-access-token:{tok}@github.com/{owner}/{name}.git"
-        r = sh(["git", "push", push_url, "main", "--tags", "--force"])
+        print("  $", _redact(f"git push {push_url} main --tags"))
+        r = subprocess.run(["git", "push", push_url, "main", "--tags"], cwd=PROJECT, text=True)
         if r.returncode != 0:
             print("[x] 推送失败（检查 token 权限 / 分支保护）", file=sys.stderr)
             return 4
 
     print("[3/4] 创建 Release …")
-    body = open(notes_path, encoding="utf-8").read()
     st, rel = api("POST", f"{API}/repos/{owner}/{name}/releases", tok, {
         "tag_name": tag, "name": rel_title, "body": body, "draft": False, "prerelease": False,
     })

@@ -30,7 +30,7 @@
 PySide6 的 `translations/` 有 305 个 `.qm`（15 MB，全语言），而 PyInstaller 的 Qt hook 是**按模块
 关联、把所有语言**一起收进去的（**没有语言开关**：`--exclude-module` 管不到数据文件）。
 本项目只用到中文 + 英文回退，所以把用不到的 278 个 `.qm` 挪去了
-`.workbuddy/backup/qt_translations_dropped/`（保留 `*_zh_CN.qm` / `*_en.qm`）——
+venv 外的备份目录（保留 `*_zh_CN.qm` / `*_en.qm`）——
 exe 随之从 86.6 MB 降到 84.8 MB（包内 `.qm` 96 → 6 个）。
 
 ⚠ 两点：

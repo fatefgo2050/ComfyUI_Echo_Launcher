@@ -12,8 +12,8 @@ SVG 变体用与 `ui/widgets.logo_renderer` 相同的标记摘除法生成，
 不另写一份几何 —— 改 `resources/echo_logo.svg` 后重跑本脚本即可。
 
 用法：
-    .venv/Scripts/python.exe tools/export_logo_pack.py [目标目录]
-默认目标目录：D:/NOBU/LOGO/ECHO
+    python tools/export_logo_pack.py [目标目录]
+默认目标目录：<用户主目录>/logo_pack/ECHO
 输出结构：<目标目录>/<形态>/ 各含 echo-<形态>.svg + 11 档 PNG + 1 个 ICO
 
 注意：echo_logo.svg 里没有任何 <text>（字标全是几何图元），
@@ -34,7 +34,7 @@ from comfyui_echo.core import brand  # noqa: E402
 
 SRC_SVG = PROJECT_ROOT / "resources" / brand.LOGO_SVG
 
-# 位图尺寸（与 D:/NOBU/LOGO/ghost-orange 的既有惯例保持一致）
+# 位图尺寸（沿用项目内的既有一组档位）
 PNG_SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256, 512]
 # ICO 内嵌帧尺寸。⚠ Pillow 写 ICO 时会丢弃 20/40 这类非标准帧
 # （实测只保留 16/24/32/48/64/128/256），所以这里直接按实际输出列。
@@ -104,7 +104,8 @@ def make_ico(png_paths: list[Path], out: Path) -> None:
 
 
 def main() -> None:
-    out_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("D:/NOBU/LOGO/ECHO")
+    default_out = Path.home() / "logo_pack" / "ECHO"
+    out_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else default_out
     out_dir.mkdir(parents=True, exist_ok=True)
 
     for frame, desc in FRAME_DESC.items():
