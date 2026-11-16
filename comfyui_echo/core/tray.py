@@ -137,11 +137,48 @@ class TrayController(QObject):
 
     def stop(self) -> None:
         if self._icon is not None:
+            icon = self._icon
             try:
-                self._icon.stop()
+                icon.stop()
             except Exception:
                 pass
+            self._release_stuck_setup(icon)
             self._icon = None
+
+    @staticmethod
+    def _release_stuck_setup(icon) -> None:
+        """把 pystray 卡住的 setup 线程放出来 —— 不放的话**整个进程退不掉**。
+
+        pystray 的 `Icon.run_detached()` 会先起一个 **setup 线程**，它阻塞在
+        `self.__queue.get()` 上，只有事件循环跑到 `_mark_ready()` 才会 put 一下。
+        如果托盘窗口压根没建起来（本机实测：`_win32._create_window()` 里的
+        `ChangeWindowMessageFilterEx` 抛 `PermissionError: [WinError 5]`，
+        常见于安全软件或受限会话），`_mark_ready()` 永远不执行 →
+        setup 线程永久阻塞。
+
+        更糟的是这时 `Icon.stop()` 是**空操作**：它开头就 `if self._running:`，
+        而 `_running` 只在 `_mark_ready()` 里置 True，所以根本进不去。
+        于是那个**非守护**线程一直挂着，Python 解释器退出时会等它 → 进程永不退出
+        （2026-11-16 实测：界面冒烟全过、日志已打完，进程却一直挂到外部 timeout）。
+
+        `Thread.daemon` 对已启动的线程设不了（`RuntimeError: cannot set daemon
+        status of active thread`），只能反向操作：往队列里塞一个哨兵让它放行。
+        队列是 pystray 的私有属性，故按名字修饰规则取 `_Icon__queue`。
+        """
+        th = getattr(icon, "_setup_thread", None)
+        if th is None:
+            return
+        try:
+            if th.is_alive():
+                q = getattr(icon, "_Icon__queue", None)
+                if q is not None:
+                    q.put(True)      # 放行 `setup_handler` 里的 queue.get()
+        except Exception:
+            pass
+        try:
+            th.join(timeout=1.0)     # 正常情况这一步前线程已结束，join 立即返回
+        except Exception:
+            pass
 
     # ---------- 菜单回调（pystray 线程） ----------
     def _on_show(self, *_a):
