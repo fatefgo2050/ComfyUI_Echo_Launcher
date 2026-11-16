@@ -13,7 +13,7 @@ rem     不再有 release\ComfyUI_Echo_v<版本>\ 那种发布暂存仓。
 rem     发新版本时只改下面的 VER，并确保已 git commit。
 rem ============================================================
 setlocal
-set "VER=0.1.5"
+set "VER=0.1.6"
 set "PROJ=%~dp0.."
 set "PROXY=http://127.0.0.1:7897"
 

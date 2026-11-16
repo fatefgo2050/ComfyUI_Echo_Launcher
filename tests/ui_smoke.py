@@ -303,14 +303,16 @@ def main() -> int:
     win.switch("about")
     app.processEvents()
     body = "\n".join(lab.text() for lab in ap.findChildren(QLabel)
-                     if lab.objectName() in ("AboutText", "AboutNote", "AboutKey",
-                                             "AboutVal", "CardTitle"))
-    for kw in ("软件介绍", "版本更新"):
-        assert kw in body, f"「关于」页正文缺少「{kw}」"
-    # 定义行（#AboutKey + #AboutVal）必须真的接上：这两条 QSS 曾经长期零引用，
-    # 别哪天又被谁删了。
-    assert ap.findChildren(QLabel, "AboutKey") and ap.findChildren(QLabel, "AboutVal"), \
-        "「关于」页的定义行没接上 #AboutKey / #AboutVal"
+                     if lab.objectName() in ("AboutText", "AboutNote", "CardTitle"))
+    assert "软件介绍" in body, "「关于」页正文缺少「软件介绍」"
+    # 2026-11-16 用户要求：更新记录全部移出软件（塞在页面上太臃肿），
+    # 只留 logo 信息 + 简单的软件介绍；历史改记在项目根的 CHANGELOG.md。
+    # 守住这条 —— 别哪天又有人把版本列表塞回来。
+    assert "版本更新" not in body, "「关于」页又把「版本更新」塞回来了"
+    assert not ap.findChildren(QLabel, "AboutKey"), "「关于」页不该还有 #AboutKey 定义行"
+    assert not ap.findChildren(QLabel, "AboutVal"), "「关于」页不该还有 #AboutVal 定义行"
+    assert os.path.exists(os.path.join(BASE_DIR, "CHANGELOG.md")), \
+        "更新记录搬出去后，项目根必须有 CHANGELOG.md"
     # 条目标记「●」必须有样式：v8 只设了 objectName="Bullet"、QSS 里却一条规则都没有，
     # 圆点与正文同色 → 整页看不出条目标记。守住这条修复。
     assert "QLabel#Bullet" in style.QSS, "「关于」页的 #Bullet 没有 QSS 规则"

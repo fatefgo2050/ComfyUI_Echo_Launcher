@@ -54,7 +54,7 @@
 | 素材 | 媒体 | 缩略图网格、生成参数、图片分割对比 / 视频同步播放 |
 | 系统 | 环境 | pip 包与重型轮子（torch / SageAttention / xFormers …）、环境快照与还原 |
 | 系统 | 设置 | 自更新仓库 / Token / 托盘 / 通知 |
-| 系统 | 关于 | 软件介绍与版本更新 |
+| 系统 | 关于 | 软件介绍（版本历史见 `CHANGELOG.md`） |
 
 <br>
 
@@ -145,4 +145,4 @@ dev-requirements.txt     开发/打包依赖（重建 .venv 用）
 
 ## 版本
 
-本仓库对应 **v0.1.5**（tag `v0.1.5`）。更新记录见「关于」页与 [Releases](https://github.com/fatefgo2050/ComfyUI_Echo_Launcher/releases)。
+本仓库对应 **v0.1.6**（tag `v0.1.6`）。完整更新记录见 [CHANGELOG.md](CHANGELOG.md) 与 [Releases](https://github.com/fatefgo2050/ComfyUI_Echo_Launcher/releases)。

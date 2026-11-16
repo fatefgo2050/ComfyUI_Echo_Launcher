@@ -94,7 +94,7 @@ PAGE_HINTS = {
     "media": "浏览 output 里的图片和视频",
     "env": "pip 包管理与重型轮子",
     "settings": "启动器自身设置与更新",
-    "about": "软件介绍 · 版本更新（功能用途与更新记录）",
+    "about": "软件介绍（版本历史见 CHANGELOG.md）",
 }
 
 
