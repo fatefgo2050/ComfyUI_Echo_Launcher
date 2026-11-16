@@ -13,7 +13,7 @@
 
 #define MyAppName        "ComfyUI Echo 启动器"
 #define MyAppShortName   "ComfyUI Echo"
-#define MyAppVersion     "0.1.4"
+#define MyAppVersion     "0.1.5"
 #define MyAppPublisher   "fatefgo2050"
 #define MyAppURL         "https://github.com/fatefgo2050/ComfyUI_Echo_Launcher"
 #define MyAppExeName     "ComfyUI Echo启动器.exe"
@@ -39,8 +39,14 @@ VersionInfoProductVersion={#MyAppVersion}.0
 DefaultDirName={localappdata}\Programs\{#MyAppShortName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
+; ⚠ DisableDirPage 的默认值是 auto：一旦检测到「已装过」，Inno 会自动
+;   跳过选目录页当成升级。但本程序允许用户装到任意目录（移动硬盘、D 盘、
+;   中文路径等），跳过了就没法改。这里显式设为 no，装多少次都让你选。
+DisableDirPage=no
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+; 不提供「所有用户安装」选项：那需要 UAC 提权，而装到 Program Files 后
+; 程序往 exe 同目录写 launcher_config.json / data / logs 会直接失败。
+; 固定为「仅为我安装」，全程不弹 UAC，也不再有那个权限选择页。
 
 ; 允许装到已存在的非空目录（用户可能先解压过免安装版）
 AllowNoIcons=yes
@@ -56,7 +62,11 @@ SolidCompression=yes
 LZMANumBlockThreads=4
 
 WizardStyle=modern
-ShowLanguageDialog=auto
+; 只保留「选目录 → 安装 → 完成」三步，其余向导页全部去掉：
+;   欢迎页 / 语言选择 / 许可协议 / 附加任务 / 准备安装 都跳过
+DisableWelcomePage=yes
+DisableReadyPage=yes
+ShowLanguageDialog=no
 ArchitecturesInstallIn64BitMode=x64compatible
 ArchitecturesAllowed=x64compatible
 MinVersion=10.0
@@ -66,18 +76,20 @@ Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+; 故意留空：没有可选任务，向导里就不会出现「附加任务」页。
+; 桌面快捷方式改成无条件创建（见 [Icons]）。
 
 [Files]
 ; 整份 dist 原样装进去（exe + resources + data 初始目录数据）
 Source: "{#MyDistDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; 只带面向用户的 README。术语表.md / BUG_REPORT 是内部开发文档（里面全是
+; 源码类名、函数名、行号），装给用户只会造成困惑，不放。
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\术语表.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent

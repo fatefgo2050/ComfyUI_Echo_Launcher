@@ -129,4 +129,4 @@ if _is_frozen():
                     except OSError:
                         pass
 
-__version__ = "0.1.4"
+__version__ = "0.1.5"

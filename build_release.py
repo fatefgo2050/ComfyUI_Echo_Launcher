@@ -67,7 +67,7 @@ BUILD_DIR = os.path.join(PROJECT, "build")
 
 BUILD_NAME = "ComfyUI_Echo_Launcher"               # 构建用纯 ASCII 名（避开工具链编码问题）
 RELEASE_NAME = "ComfyUI Echo启动器.exe"            # 交付名（构建后重命名）
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 COMPANY = "ComfyUI Echo"
 PRODUCT = "ComfyUI Echo 启动器"
 DESC = "ComfyUI Echo 启动器 - ComfyUI 多包启动 / 插件 / 模型 / 媒体管理"

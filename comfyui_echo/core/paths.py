@@ -27,6 +27,10 @@ import subprocess
 
 from echo_launcher.core.process import resolve_python
 
+# 无控制台（PyInstaller --windowed）下启动子进程必须带这个标志，
+# 否则每调一次都会闪一个黑窗口。项目里其它模块都这么写，这里之前漏了。
+NO_WINDOW = 0x08000000
+
 _DRIVE_LETTERS = "CDEFGHIJ"
 
 # 进程级缓存（见 python_version / gpu_list 的说明）
@@ -163,7 +167,8 @@ def python_version(root: str) -> str:
         return _PY_VER_CACHE[key]
     try:
         r = subprocess.run([exe, "--version"], capture_output=True, text=True,
-                           timeout=20, encoding="utf-8", errors="replace")
+                           timeout=20, encoding="utf-8", errors="replace",
+                           creationflags=NO_WINDOW)
         out = (r.stdout or r.stderr or "").strip()
     except Exception:
         out = "未知"
@@ -184,7 +189,8 @@ def gpu_list() -> list:
         r = subprocess.run(
             ["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"],
             capture_output=True, text=True, timeout=10,
-            encoding="utf-8", errors="replace")
+            encoding="utf-8", errors="replace",
+            creationflags=NO_WINDOW)
         names = [x.strip() for x in (r.stdout or "").splitlines() if x.strip()]
     except Exception:
         names = []

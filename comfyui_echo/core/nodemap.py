@@ -39,6 +39,10 @@ from . import paths as _paths
 # 本地扫描缓存的有效期（超过就重新扫，保证新装插件能被识别）
 LOCAL_CACHE_TTL = 6 * 3600
 
+# 无控制台（PyInstaller --windowed）下启动子进程必须带这个标志，
+# 否则扫描插件时会闪一个黑窗口。项目里其它模块都这么写，这里之前漏了。
+NO_WINDOW = 0x08000000
+
 # 子进程扫描结果的行前缀（子进程可能还会打印别的，靠这个前缀精确取结果行）
 _SCAN_SENTINEL = "<<NODEMAP-SCAN>>"
 # 全量扫描串行锁：避免多个分析并发触发时各扫一遍
@@ -139,7 +143,8 @@ def _scan_nodes_via_subprocess(cn: str):
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True,
                               encoding="utf-8", errors="replace",
-                              timeout=900, cwd=root)
+                              timeout=900, cwd=root,
+                              creationflags=NO_WINDOW)
         if proc.returncode != 0:
             return None
         for ln in reversed((proc.stdout or "").splitlines()):
