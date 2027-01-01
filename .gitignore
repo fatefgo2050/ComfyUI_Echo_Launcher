@@ -8,6 +8,8 @@ venv/
 # ---- 构建产物 / 中间物 ----
 dist/
 build/pyinstaller/
+# build_release.py 每次构建现写的版本资源文件，删了会自动重建
+build/version_info.txt
 *.spec
 _build_*.py
 

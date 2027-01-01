@@ -227,17 +227,30 @@ def main() -> int:
     raw = open(zip_path, "rb").read()
     # ⚠ 不要传 label：GitHub 优先显示 label，会让附件名变成 "Windows x64" 之类，
     #   用户要的是「文件名（含版本号与适用系统）」本身。
+
+    # 先按名字把旧资产查出来删掉，再上传。
+    # ⚠ 别指望 422 响应体里带 asset：422 的 body 只有 message，`asset.get("id")`
+    #   拿到的是 None，拿它去 DELETE 会打空、旧的还挂着（2027-01-01 踩过）。
+    #   真实 id 只能从 releases/{id}/assets 列表里按 name 反查。
+    st, assets = api("GET", f"{API}/repos/{owner}/{name}/releases/{rel['id']}/assets?per_page=100", tok)
+    if st == 200 and isinstance(assets, list):
+        for a in assets:
+            if a.get("name") != asset_name:
+                continue
+            print(f"      同名资产已存在（id={a.get('id')}），先删除 …")
+            st_d, body_d = api("DELETE", f"{API}/repos/{owner}/{name}/releases/assets/{a['id']}", tok)
+            if st_d not in (200, 204):
+                msg = body_d.get("message") if isinstance(body_d, dict) else body_d
+                print(f"[x] 删除旧资产失败 {st_d}: {msg}", file=sys.stderr)
+                return 6
+    elif st != 200:
+        print(f"[!] 查资产列表失败 {st}，跳过预清理，直接上传")
+
     st, asset = api("POST", f"{upload_url}?name={asset_name}", tok, raw=raw,
                     ctype="application/zip")
     if st not in (200, 201):
-        if st == 422:                     # 同名资产已存在 -> 删掉重传
-            print("      同名资产已存在，替换 …")
-            api("DELETE", f"{API}/repos/{owner}/{name}/releases/assets/{asset.get('id')}", tok)
-            st, asset = api("POST", f"{upload_url}?name={asset_name}", tok, raw=raw,
-                            ctype="application/zip")
-        if st not in (200, 201):
-            print(f"[x] 上传失败 {st}: {asset.get('message')}", file=sys.stderr)
-            return 6
+        print(f"[x] 上传失败 {st}: {asset.get('message')}", file=sys.stderr)
+        return 6
     print("      附件:", asset.get("browser_download_url"))
 
     # ⚠ 不把 .sha256 当附件上传（用户 2026-10-12 明确不要）；本地文件保留，供自查。
