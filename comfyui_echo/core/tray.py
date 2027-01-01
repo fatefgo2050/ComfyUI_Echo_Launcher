@@ -104,6 +104,34 @@ class TrayController(QObject):
     def running(self) -> bool:
         return self._icon is not None
 
+    def is_ready(self, timeout_ms: int = 1500) -> bool:
+        """图标是否**真的**进了托盘（能靠它把窗口唤回来）。
+
+        `running` 只说明 `pystray.Icon` 对象建出来了；真正画进托盘要等 pystray 自己的
+        setup 线程跑到 `_mark_ready()`，它才会把 `_running` 置 True（见
+        `_release_stuck_setup` 的注释：托盘窗口建不起来时这一步永远不发生，而 `stop()`
+        此时还是空操作）。所以这里等 `_running`，等不到就当「托盘不可用」，
+        调用方（MainWindow.closeEvent）据此放弃「最小化到托盘」改走真退出。
+
+        拿不到 `_running` 属性（别的 pystray 版本）时按可用处理，不误伤正常机器。
+        """
+        icon = self._icon
+        if icon is None:
+            return False
+        if not hasattr(icon, "_running"):
+            return True
+        import time
+        deadline = time.monotonic() + max(0, int(timeout_ms)) / 1000.0
+        while True:
+            try:
+                if getattr(icon, "_running", False):
+                    return True
+            except Exception:
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.05)
+
     def start(self) -> bool:
         if pystray is None or self._icon is not None:
             return False

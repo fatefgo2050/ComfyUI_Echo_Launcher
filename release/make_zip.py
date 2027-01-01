@@ -38,7 +38,8 @@ def main() -> int:
                     help="不加顶层目录（老行为：解压时文件直接散落到当前目录）")
     ap.add_argument("--exclude", action="append", default=[],
                     metavar="相对路径前缀",
-                    help="排除 dist/ 下的这些路径（可重复）。默认已排除 logs/")
+                    help="排除 dist/ 下的这些路径（可重复）。默认已排除 logs/，"
+                         "以及 data/ 下除两份公开目录 JSON 之外的所有运行期数据")
     args = ap.parse_args()
 
     src = os.path.abspath(args.src)
@@ -57,7 +58,20 @@ def main() -> int:
     # logs/ 是运行期生成的（launcher.log），不该随包发出去。
     exclude = [e.strip("/").replace("\\", "/") for e in (["logs"] + args.exclude)]
 
+    # ⚠ data/ 只有两份**公开目录数据**该随包（对齐 build_release.DATA_CATALOGS）：
+    #   data/custom-node-list.json 与 data/extension-node-map.json。其余全是用户运行期
+    #   数据（node_mapping_cache.json / media_tags.json / model_notes.sqlite3 / rescue/ …），
+    #   一旦 dist/ 被当运行目录跑过就会混进来 —— 这里按白名单再兜一层，
+    #   真正的防线在 build_release.py 的 copy_data()（每次构建前清 dist/data）。
+    DATA_ALLOW = {"data/custom-node-list.json", "data/extension-node-map.json"}
+    skipped_data = []
+
     def _skip(rel: str) -> bool:
+        if rel == "data" or rel.startswith("data/"):
+            if rel in DATA_ALLOW:
+                return False
+            skipped_data.append(rel)
+            return True
         return any(rel == e or rel.startswith(e + "/") for e in exclude)
 
     files = []
@@ -79,6 +93,10 @@ def main() -> int:
     print(f"    顶层目录 : {top or '（无，文件直接散落）'}")
     if exclude:
         print(f"    已排除   : {', '.join(exclude)}")
+    if skipped_data:
+        shown = ", ".join(sorted(skipped_data)[:8])
+        more = " …" if len(skipped_data) > 8 else ""
+        print(f"    [!] data/ 下非公开目录数据已跳过（{len(skipped_data)} 项）：{shown}{more}")
     if os.path.exists(out):
         os.remove(out)
 

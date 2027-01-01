@@ -140,7 +140,30 @@ def pick_sage(torch_version: str) -> Optional[str]:
 
 
 def pick_xformers(torch_version: str) -> str:
-    return XFORMERS_URLS[0]
+    """按 torch 版本选 xFormers wheel。
+
+    表里只有 torch 2.11 / 2.10 两档（都是 cu130 构建），按 torch 版本从新到旧排：
+    - 读得到版本且 >= 2.11 → 第一档；>= 2.10 → 第二档；
+    - **更老的 torch 没有对应预编译轮子 → 返回空串**（`candidate_urls` 因此返回 []，
+      界面会提示「没有匹配的轮子」）。宁可不装，也别装一个跟本机 torch 对不上的
+      轮子 —— 那种轮子 pip 照样能装上，运行时才炸。
+    - 版本读不到（空串 / 解析失败）→ 保持老行为，返回最新一档。
+
+    ⚠ 原来这里无条件 `return XFORMERS_URLS[0]`，等于入参被忽略。
+    ⚠ 只比 torch 版本、没比 CUDA：两档都是 cu130 构建，本机 torch 若是 cu128 装上去
+    可能不兼容（老行为同样是 cu130，不算回归，但别当成已解决）。
+    """
+    if not torch_version:
+        return XFORMERS_URLS[0]
+    m = re.match(r"(\d+)\.(\d+)", torch_version)
+    if not m:
+        return XFORMERS_URLS[0]
+    major, minor = int(m.group(1)), int(m.group(2))
+    if (major, minor) >= (2, 11):
+        return XFORMERS_URLS[0]
+    if (major, minor) >= (2, 10):
+        return XFORMERS_URLS[1]
+    return ""
 
 
 def install_torch(python_path: str, cuda_tag: str, version: str = "") -> Tuple[bool, str]:
@@ -186,5 +209,6 @@ def candidate_urls(kind: str, torch_version: str) -> List[str]:
         u = pick_sage(torch_version)
         return [u] if u else []
     if kind == "xformers":
-        return [pick_xformers(torch_version)]
+        u = pick_xformers(torch_version)
+        return [u] if u else []
     return []

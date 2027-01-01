@@ -205,6 +205,7 @@ class MainWindow(QMainWindow):
 
         self.ctx = AppContext(self)
         self.tray = None
+        self._quitting = False        # True = 本次 close() 走真退出（跳过「最小化到托盘」）
 
         central = QWidget()
         layout = QHBoxLayout(central)
@@ -503,8 +504,35 @@ class MainWindow(QMainWindow):
         self.pages["home"].on_start()
 
     def _tray_quit(self):
+        self.quit_now()
+
+    def quit_now(self):
+        """真退出：跳过「关闭时最小化到托盘」，走 closeEvent 的完整收敛流程。
+
+        ⚠ 自更新（settings_page）与托盘「退出」都必须走这里：直接 close() 时若
+        minimize_to_tray 开着，closeEvent 只会 hide()+ignore()，进程不退 ——
+        更新脚本 2 秒后就要 xcopy 覆盖运行中的 exe，会装成半新半旧。
+        """
         self._quitting = True
         self.close()
+
+    def _tray_usable(self) -> bool:
+        """托盘能不能真的把窗口唤回来（不存在 / 起不来都算不可用）。
+
+        ⚠ 只看 `self.tray is not None` 不够：enable_tray 关掉或 pystray 缺失时
+        sync_tray() 直接 return，tray 恒为 None；就算建了 TrayController，图标也可能
+        没起来（core/tray.py 记录过 `_create_window()` 抛 WinError 5 的现场）。
+        这时再 hide() + ignore()，用户就得到一个「窗口没了、托盘也没有」的隐形进程。
+        """
+        if self.tray is None:
+            self.sync_tray()
+        tray = self.tray
+        if tray is None:
+            return False
+        try:
+            return bool(tray.is_ready())
+        except Exception:
+            return False
 
     def _tray_open_dir(self, key):
         root = self.ctx.root()
@@ -517,37 +545,40 @@ class MainWindow(QMainWindow):
 
     # ---------- 关闭行为 ----------
     def closeEvent(self, event):
-        if getattr(self, "_quitting", False) or \
-                not cfgmod.get_echo("minimize_to_tray", False):
+        if not getattr(self, "_quitting", False) and \
+                cfgmod.get_echo("minimize_to_tray", False):
+            # 想最小化到托盘 —— 但托盘必须**真的可用**才允许 hide()，
+            # 否则窗口消失后没有任何入口能唤回（详见 _tray_usable 的注释）。
+            if self._tray_usable():
+                self.hide()
+                event.ignore()
+                return
+            import sys as _sys
+            print("[退出] 托盘不可用（未启用 / 依赖缺失 / 图标没起来），"
+                  "「关闭时最小化到托盘」本次按正常退出处理", file=_sys.stderr)
+        try:
+            self.ctx.runner.stop()
+        except Exception:
+            pass
+        # 媒体页的缩略图线程独立于 ctx._workers，退出前必须显式收敛
+        media_page = self.pages.get("media")
+        if media_page is not None and hasattr(media_page, "_stop_worker"):
             try:
-                self.ctx.runner.stop()
+                media_page._stop_worker()
             except Exception:
                 pass
-            # 媒体页的缩略图线程独立于 ctx._workers，退出前必须显式收敛
-            media_page = self.pages.get("media")
-            if media_page is not None and hasattr(media_page, "_stop_worker"):
-                try:
-                    media_page._stop_worker()
-                except Exception:
-                    pass
-            if self.tray is not None:
-                self.tray.stop()
-                self.tray = None
-            # ⚠ 必须在 event.accept() 之前收敛后台线程：accept 之后窗口开始析构，
-            #   ctx._workers 里的 QThread 会先被 Python 回收，而 run() 还在跑 ->
-            #   销毁运行中的 QThread = Windows 直接 abort（0xC0000409）。
-            left = self.ctx.shutdown_workers()
-            if left:
-                # 正常情况下 Worker.stop() 是协作式的、8 秒足够；真有卡死的
-                # （比如系统调用不返回的网络操作）也只能放它去，进程退出时
-                # Qt 会自己收尾 —— 但我们绝对不能在这里 deleteLater。
-                import sys as _sys
-                print(f"[退出] {len(left)} 个后台任务未在超时内结束，跳过强制回收",
-                      file=_sys.stderr)
-            event.accept()
-            return
-        # 最小化到托盘
-        self.hide()
-        if self.tray is None:
-            self.sync_tray()
-        event.ignore()
+        if self.tray is not None:
+            self.tray.stop()
+            self.tray = None
+        # ⚠ 必须在 event.accept() 之前收敛后台线程：accept 之后窗口开始析构，
+        #   ctx._workers 里的 QThread 会先被 Python 回收，而 run() 还在跑 ->
+        #   销毁运行中的 QThread = Windows 直接 abort（0xC0000409）。
+        left = self.ctx.shutdown_workers()
+        if left:
+            # 正常情况下 Worker.stop() 是协作式的、8 秒足够；真有卡死的
+            # （比如系统调用不返回的网络操作）也只能放它去，进程退出时
+            # Qt 会自己收尾 —— 但我们绝对不能在这里 deleteLater。
+            import sys as _sys
+            print(f"[退出] {len(left)} 个后台任务未在超时内结束，跳过强制回收",
+                  file=_sys.stderr)
+        event.accept()

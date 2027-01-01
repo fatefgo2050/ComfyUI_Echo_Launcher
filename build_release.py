@@ -67,7 +67,7 @@ BUILD_DIR = os.path.join(PROJECT, "build")
 
 BUILD_NAME = "ComfyUI_Echo_Launcher"               # 构建用纯 ASCII 名（避开工具链编码问题）
 RELEASE_NAME = "ComfyUI Echo启动器.exe"            # 交付名（构建后重命名）
-VERSION = "0.1.7"
+VERSION = "0.1.8"
 COMPANY = "ComfyUI Echo"
 PRODUCT = "ComfyUI Echo 启动器"
 DESC = "ComfyUI Echo 启动器 - ComfyUI 多包启动 / 插件 / 模型 / 媒体管理"
@@ -260,10 +260,30 @@ DATA_CATALOGS = ("custom-node-list.json", "extension-node-map.json")
 
 
 def copy_data() -> int:
-    """把公开目录数据放进 dist/data/，返回总字节数。"""
+    """把公开目录数据放进 dist/data/，返回总字节数。
+
+    ⚠ dist/data 是「随包目录」，不是运行目录：只该有 DATA_CATALOGS 这两份公开 JSON。
+    谁拿 dist/ 跑过一次，node_mapping_cache.json / media_tags.json /
+    model_notes.sqlite3 / rescue/ 就会留在里面，而 make_zip.py 只排 logs、
+    installer/ComfyUI_Echo.iss 又是 `{#MyDistDir}\\*` 整份 recursesubdirs ——
+    那些**用户运行期数据**会被原样打进公开 zip 和 Setup.exe。所以每次构建前
+    先把 dst_dir 里不在白名单的东西清掉。
+    """
     src_dir = os.path.join(PROJECT, "data")
     dst_dir = os.path.join(OUT_DIR, "data")
     os.makedirs(dst_dir, exist_ok=True)
+    for name in os.listdir(dst_dir):
+        if name in DATA_CATALOGS:
+            continue
+        p = os.path.join(dst_dir, name)
+        try:
+            if os.path.isdir(p) and not os.path.islink(p):
+                shutil.rmtree(p)
+            else:
+                os.remove(p)
+            print(f"[!] 清掉 dist/data 里不该随包的东西：{name}")
+        except OSError as e:
+            print(f"[!] 清理 dist/data/{name} 失败：{e}", file=sys.stderr)
     total = 0
     for name in DATA_CATALOGS:
         src = os.path.join(src_dir, name)

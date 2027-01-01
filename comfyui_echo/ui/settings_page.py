@@ -310,7 +310,15 @@ class SettingsPage(QWidget):
                 self.ctx.status("更新脚本已启动，程序即将退出")
                 QMessageBox.information(self, "更新",
                                         "更新脚本已启动。\n程序将退出，完成覆盖后会自动重新启动。")
-                self.ctx.window.close()
+                # ⚠ 必须走 quit_now()：直接 close() 时若「关闭时最小化到托盘」开着，
+                #   closeEvent 只会 hide()+ignore()，进程不退 —— 而更新脚本 2 秒后
+                #   就要 xcopy 覆盖运行中的 exe，会装成半新半旧。
+                win = self.ctx.window
+                if hasattr(win, "quit_now"):
+                    win.quit_now()
+                else:                       # 兜底：假窗口/旧窗口没有 quit_now
+                    win._quitting = True
+                    win.close()
 
             def _apply_failed(m):
                 QMessageBox.warning(self, "更新失败", m)

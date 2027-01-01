@@ -13,7 +13,7 @@
 
 #define MyAppName        "ComfyUI Echo 启动器"
 #define MyAppShortName   "ComfyUI Echo"
-#define MyAppVersion     "0.1.7"
+#define MyAppVersion     "0.1.8"
 #define MyAppPublisher   "fatefgo2050"
 #define MyAppURL         "https://github.com/fatefgo2050/ComfyUI_Echo_Launcher"
 #define MyAppExeName     "ComfyUI Echo启动器.exe"

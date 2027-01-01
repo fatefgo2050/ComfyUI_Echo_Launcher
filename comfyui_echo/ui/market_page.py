@@ -35,6 +35,11 @@ class MarketPage(QWidget):
         super().__init__()
         self.ctx = ctx
         self.items = []
+        # 节点反查要扫整份官方映射表（几十秒级）：同一时间只跑一个，
+        # 期间的输入只留最新一条；_node_seq 用来丢弃晚到的旧结果。
+        self._node_seq = 0
+        self._node_worker = None
+        self._node_pending = None
 
         v = QVBoxLayout(self)
         v.setContentsMargins(16, 14, 16, 12)
@@ -55,6 +60,7 @@ class MarketPage(QWidget):
         self.edit_kw.setToolTip("边打边过滤，输入即出结果；回车同样触发")
         btn_install = QPushButton("安装选中")
         btn_install.setObjectName("Primary")
+        self.btn_install = btn_install
         self.chk_node = QCheckBox("按节点名搜")
         self.chk_node.setToolTip("改成按「工作流里的节点类名」反查插件")
         self.chk_reqs = QCheckBox("顺带装依赖")
@@ -157,16 +163,66 @@ class MarketPage(QWidget):
 
         「按节点名搜」模式下关键字为空（或包路径没配好）时**直接清空结果、不给任何提示**：
         用户明确要求节点搜索不要提示，而且这里会被每次打字触发 —— 弹模态框会烦死人。
+
+        ⚠ 节点反查（`MK.search_by_node`）要扫整份官方映射表，实测几十秒级，**必须丢
+        Worker**：原来直接在 GUI 线程跑，边打字边搜会把界面冻死。
         """
         kw = (self.edit_kw.text() or "").strip()
         if self.chk_node.isChecked():
             root = self._root()
             if not kw or not root or _paths.validate_root(root):
+                self._cancel_node_search()
                 self.items = []
                 self._fill()
                 self.lbl_status.setText("")
                 return
-            pairs = MK.search_by_node(kw, _paths.dirs(root)["comfyui"])
+            comfy = _paths.dirs(root)["comfyui"]
+            if self._node_worker is not None:
+                # 上一轮还在扫：只记下最新关键字，等它结束再跑，
+                # 不要每敲一个字就再起一个全量扫描。
+                self._node_pending = (kw, comfy)
+                return
+            self._start_node_search(kw, comfy)
+            return
+        # 普通搜索：本地过滤很快，直接同步做
+        self._cancel_node_search()
+        raw = MK.search(kw, limit=MAX_ROWS)
+        self.items = [
+            it for it in raw
+            if not (it.name or "").upper().startswith("TEST NODEPACK:")
+        ]
+        self.lbl_status.setText(f"{len(self.items)} 个插件")
+        self._fill()
+
+    def _cancel_node_search(self):
+        """作废在途 / 排队的节点反查（结果回来也不会再写表格）。"""
+        self._node_seq += 1
+        self._node_pending = None
+
+    def _start_node_search(self, kw: str, comfy: str):
+        """起一次节点反查（后台线程），结果回来时按 _node_seq 判断是否还新鲜。"""
+        self._node_seq += 1
+        seq = self._node_seq
+        self.lbl_status.setText("节点反查中…")
+
+        def job():
+            return MK.search_by_node(kw, comfy)
+
+        w = self.ctx.spawn(Worker(job))
+        self._node_worker = w
+
+        def _release():
+            self._node_worker = None
+            pend = self._node_pending
+            self._node_pending = None
+            if pend and self.chk_node.isChecked():
+                self._start_node_search(*pend)
+
+        def _done(pairs):
+            _release()
+            if seq != self._node_seq:
+                return                    # 关键字/模式已经变了，这个结果作废
+            pairs = pairs or []
             self.items = []
             from echo_launcher.plugin.market import MarketItem
             for node, plugin in pairs[:MAX_ROWS]:
@@ -174,14 +230,20 @@ class MarketPage(QWidget):
                                              author=node, description=f"节点 {node}",
                                              dir_name=plugin))
             self.lbl_status.setText(f"节点反查 {len(pairs)} 条")
-        else:
-            raw = MK.search(kw, limit=MAX_ROWS)
-            self.items = [
-                it for it in raw
-                if not (it.name or "").upper().startswith("TEST NODEPACK:")
-            ]
-            self.lbl_status.setText(f"{len(self.items)} 个插件")
-        self._fill()
+            self._fill()
+
+        def _failed(m):
+            _release()
+            if seq != self._node_seq:
+                return
+            self.items = []
+            self._fill()
+            self.lbl_status.setText("节点反查失败")
+            tail = (m or "").strip().splitlines()
+            self.ctx.status("节点反查失败：" + (tail[-1] if tail else "未知错误"))
+
+        w.done.connect(_done)
+        w.failed.connect(_failed)
 
     def _fill(self):
         root = self._root()
@@ -212,6 +274,17 @@ class MarketPage(QWidget):
             QMessageBox.information(self, "提示", "先在表格里选中要安装的插件")
             return
         picked = [self.items[r] for r in rows if r < len(self.items)]
+        # 「按节点名搜」反查出来的条目只有 节点名→插件名，没有仓库地址（repository=""），
+        # 装不了 —— 原来点了只会失败/没反应，这里明确告诉用户换种搜法。
+        no_repo = [it for it in picked
+                   if not (getattr(it, "repository", "") or "").strip()]
+        if no_repo:
+            QMessageBox.information(
+                self, "装不了",
+                "选中的条目来自「按节点名搜」，只有「节点名 → 插件名」的反查结果，"
+                "没有仓库地址，无法直接安装。\n\n"
+                "请取消勾选「按节点名搜」，按插件名重新搜索后再安装。")
+            return
         py = _paths.dirs(root)["python_exe"]
         deps = self.chk_reqs.isChecked()
 
@@ -224,9 +297,13 @@ class MarketPage(QWidget):
                 out.append(res)
             return out
 
+        # ⚠ 装插件要克隆仓库 + 跑 pip，几十秒到几分钟：期间必须禁用按钮，
+        #   否则连点会并发跑好几个安装任务（互相覆盖同一个 custom_nodes 目录）。
+        self.btn_install.setEnabled(False)
         w = self.ctx.spawn(Worker(job, on_line=lambda s: self.ctx.status(s)))
 
         def _done(results):
+            self.btn_install.setEnabled(True)
             ok = sum(1 for r in results if r["ok"])
             self.ctx.status(f"安装完成 {ok}/{len(results)}")
             QMessageBox.information(self, "安装完成",
@@ -234,8 +311,12 @@ class MarketPage(QWidget):
                                     "失败原因见状态栏与日志。")
             self.search()
 
+        def _failed(m):
+            self.btn_install.setEnabled(True)
+            QMessageBox.warning(self, "安装异常", m)
+
         w.done.connect(_done)
-        w.failed.connect(lambda m: QMessageBox.warning(self, "安装异常", m))
+        w.failed.connect(_failed)
 
     def on_show(self):
         if not self.items and MK.items():

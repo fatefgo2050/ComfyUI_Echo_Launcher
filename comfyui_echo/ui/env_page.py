@@ -129,7 +129,6 @@ class EnvPage(QWidget):
     def __init__(self, ctx):
         super().__init__()
         self.ctx = ctx
-        self._probe_result = None
         self._installed = []
 
         outer = QHBoxLayout(self)
@@ -630,26 +629,42 @@ class EnvPage(QWidget):
         self._run_pip(f"安装 {label}（{name}）", ["install", name])
 
     def install_kind(self, kind: str, label: str):
-        """按 torch 版本挑预编译轮子（sage / xformers）。"""
+        """按 torch 版本挑预编译轮子（sage / xformers）。
+
+        ⚠ torch 版本必须在 **Worker 里现读**：原来的 `self._probe_result` 是个死字段
+        （只在 __init__ 赋 None，从没被写过），于是永远走「无 torch 版本」分支，
+        sage/xformers 一律装列表第一项，跟本机 torch 对不上。读版本要起子进程
+        （`W.versions_of`，timeout 180s），放 GUI 线程会把界面冻住，所以整段搬进 job。
+        """
         py = self._python()
         if not py:
             QMessageBox.information(self, "提示", "请先在「启动」页选择有效的 ComfyUI 包路径")
             return
-        torch_ver = (self._probe_result.torch_version if self._probe_result else "")
-        urls = W.candidate_urls(kind, torch_ver)
-        if not urls:
-            self._log(f">>> 未找到 {label} 的可用 wheel（先「探测环境」拿到 torch 版本）")
-            return
-        url = urls[0]
-        self._log(f">>> 安装 {label}: {url}")
-        # 同上：走流式版，实时看进度（旧实现要等装完才吐结果）
-        w = self.ctx.spawn(Worker(W.install_url_stream, py, url,
-                                  on_line=lambda s: self._log(s)))
+        self._log(f">>> 正在读取本机 torch 版本，准备安装 {label}…")
+
+        def job(report):
+            vers = W.versions_of(py) or {}
+            torch_ver = (vers.get("torch") or "").strip()
+            urls = W.candidate_urls(kind, torch_ver)
+            if not urls:
+                return {"ok": False, "no_url": True, "torch": torch_ver, "url": ""}
+            url = urls[0]
+            report(f">>> 本机 torch {torch_ver or '（未安装/读不到）'} → 安装 {label}: {url}")
+            ok, _msg = W.install_url_stream(py, url, on_line=report)
+            return {"ok": bool(ok), "no_url": False, "torch": torch_ver, "url": url}
+
+        w = self.ctx.spawn(Worker(job, on_line=lambda s: self._log(s)))
 
         def _done(res):
-            ok, _msg = res
-            self._log(f">>> {label} 安装{'成功' if ok else '失败'}")
-            self.ctx.status(f"{label} 安装{'成功' if ok else '失败'}")
+            res = res or {}
+            if res.get("no_url"):
+                self._log(f">>> 未找到 {label} 的可用 wheel"
+                          f"（本机 torch {res.get('torch') or '未安装'}）")
+                self.ctx.status(f"{label}：没有匹配的预编译轮子")
+                return
+            self._log(f">>> {label} 安装{'成功' if res.get('ok') else '失败'}"
+                      f"（torch {res.get('torch') or '未知'}）")
+            self.ctx.status(f"{label} 安装{'成功' if res.get('ok') else '失败'}")
 
         w.done.connect(_done)
         w.failed.connect(lambda m: self._log(">>> 安装异常：" + m))
