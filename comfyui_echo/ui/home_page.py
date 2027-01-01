@@ -53,6 +53,26 @@ INFO_LINE_RX = re.compile(r"^\s*\[INFO\]")
 HARD_ERROR_RX = re.compile(r"(?i)(traceback|\b[\w.]*error\b|\b[\w.]*exception\b)")
 
 
+# 「已知无害」的噪音：插件启动时自报家门的多行 [WARNING] 横幅。
+#
+# ⚠ 横幅必须按「块」跳，不能逐行匹配。UniBlockSwap 那块里的续行
+#   `[WARNING]    cost  : while it is engaged: no aimdo demand paging / prefetch /`
+#   连插件名都没提，逐行写正则一定会漏，漏一行横幅就又整块刷回摘要里。
+# ⚠ 只认「以 [WARNING] 开头且提到该插件」的行当块起点，块尾必须是分隔线；
+#   40 行内找不到收尾分隔线就不认它是横幅 —— 宁可多留几行，也不能把一段
+#   没有收尾的报错当横幅吞掉。
+# ⚠ 块里真出现 Traceback/Error 仍然放行（见 _noise_lines 末尾的过滤），
+#   噪音过滤只压噪音，绝不藏故障。
+NOISE_BANNER_RX = re.compile(
+    r"(?i)^\s*\[WARNING\][^\n]*\b(uniblockswap|dynamicvram)\b")
+NOISE_BANNER_END_RX = re.compile(r"^\s*\[WARNING\]\s*[=_]{10,}\s*$")
+NOISE_BANNER_MAX = 40
+
+# ComfyUI 对每个用旧接口的插件逐条刷的弃用提示。一次启动能刷十几条，
+# 每一行都长得差不多，留在摘要里只会把真正的报错挤下去；折叠成一行计数即可。
+DEPRECATION_RX = re.compile(r"(?i)\[DEPRECATION WARNING\]")
+
+
 class ConsoleHighlighter(QSyntaxHighlighter):
     RULES = [
         (QRegularExpression(r"(?i)^.*(traceback|error|exception|失败).*$"),
@@ -776,17 +796,52 @@ class HomePage(QWidget):
             + "-" * 46 + "\n")
 
     @staticmethod
+    def _noise_lines(lines):
+        """找出「插件自报家门」的多行 [WARNING] 横幅，返回要整段跳过的行号集合。"""
+        skip = set()
+        i, n = 0, len(lines)
+        while i < n:
+            if not NOISE_BANNER_RX.search(lines[i]):
+                i += 1
+                continue
+            j = i + 1
+            while (j < n and j - i <= NOISE_BANNER_MAX
+                   and not NOISE_BANNER_END_RX.match(lines[j])):
+                j += 1
+            if j < n and NOISE_BANNER_END_RX.match(lines[j]):
+                # 横幅前面通常还有一条同样式的起始分隔线，一并带走。
+                start = i - 1 if (i > 0 and NOISE_BANNER_END_RX.match(lines[i - 1])) else i
+                skip.update(range(start, j + 1))
+                i = j + 1
+            else:
+                i += 1
+        # 横幅里真出了 Traceback/Error 的话必须放行，不能因为它在横幅里就藏掉。
+        return {k for k in skip if not HARD_ERROR_RX.search(lines[k])}
+
+    @staticmethod
     def _extract_issues(lines, context: int = 2, cap: int = 400):
-        """只挑报错/警告行并带上前后各 context 行，块与块之间插省略标记。"""
+        """只挑报错/警告行并带上前后各 context 行，块与块之间插省略标记。
+
+        已知无害的噪音（插件启动横幅、逐条刷屏的弃用提示）会被整块跳掉或
+        折叠成一行计数，免得几百行噪音把真正的报错淹掉。
+        """
+        skip = HomePage._noise_lines(lines)
         hit = set()
+        folded = 0
         for i, ln in enumerate(lines):
+            if i in skip:
+                continue
             if not ISSUE_RX.search(ln):
+                continue
+            if DEPRECATION_RX.search(ln) and not HARD_ERROR_RX.search(ln):
+                folded += 1
                 continue
             if INFO_LINE_RX.match(ln) and not HARD_ERROR_RX.search(ln):
                 continue
             hit.update(range(max(0, i - context),
                              min(len(lines), i + context + 1)))
-        if not hit:
+        hit.difference_update(skip)
+        if not hit and not folded:
             return []
         picked, prev = [], None
         for i in sorted(hit):
@@ -797,6 +852,8 @@ class HomePage(QWidget):
             if len(picked) >= cap:
                 picked.append(f"    ...（已达 {cap} 行上限，完整日志可在控制台 Ctrl+A 复制）")
                 break
+        if folded:
+            picked.append(f"    ...（另有 {folded} 条 [DEPRECATION WARNING] 插件弃用提示已折叠）")
         return picked
 
     def _copy_log(self):

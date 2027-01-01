@@ -145,4 +145,4 @@ dev-requirements.txt     开发/打包依赖（重建 .venv 用）
 
 ## 版本
 
-本仓库对应 **v0.1.6**（tag `v0.1.6`）。完整更新记录见 [CHANGELOG.md](CHANGELOG.md) 与 [Releases](https://github.com/fatefgo2050/ComfyUI_Echo_Launcher/releases)。
+本仓库对应 **v0.1.7**（tag `v0.1.7`）。完整更新记录见 [CHANGELOG.md](CHANGELOG.md) 与 [Releases](https://github.com/fatefgo2050/ComfyUI_Echo_Launcher/releases)。
