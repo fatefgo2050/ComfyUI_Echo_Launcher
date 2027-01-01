@@ -9,8 +9,8 @@ import os
 import re
 import time
 
-from PySide6.QtCore import Qt, QEvent, QTimer, QUrl
-from PySide6.QtGui import (QColor, QDesktopServices, QFontMetrics,
+from PySide6.QtCore import Qt, QEvent, QTimer, QUrl, Signal
+from PySide6.QtGui import (QColor, QDesktopServices, QFontMetrics, QIntValidator,
                            QSyntaxHighlighter, QTextCharFormat)
 from PySide6.QtCore import QRegularExpression
 from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox,
@@ -29,11 +29,28 @@ from ..ui import style
 from .widgets import card as _card, plain_box
 from .workers import Worker
 
-# 「复制报错与警告」用的行特征：覆盖 Python/ComfyUI/插件的常见报错措辞
+# 「复制报错与警告」用的行特征：覆盖 Python/ComfyUI/插件的常见报错措辞。
+#
+# ⚠ error / exception 前面要带 `[\w.]*` 再加 \b 词边界。写成 `\berror\b` 会把
+#   ModuleNotFoundError / RuntimeError / ValueError 这些复合类名整条漏掉
+#   （`error` 前面紧挨着字母，不是词边界）；而 `[\w.]*error\b` 只要求结尾是
+#   边界，于是 `error_count = 0`、`0 errors` 这类「报告没问题」的句子仍然
+#   不命中（结尾是 `_` 或 `s`）。两头都要顾，缺一头就等于漏报或误报。
+# ⚠ 故意不收 `no module named` / `not found` 这两个弱词。ComfyUI 启动时每个
+#   可选后端探测都会打一行 `[INFO] ... No module named 'torch_npu'`、
+#   `[INFO] ... CUDA not found`，它们是正常输出不是故障；真缺模块时 Python
+#   抛的是 ImportError / ModuleNotFoundError，已经被 error 覆盖。
+# ⚠ `\bwarning\b` 是这次补上的：功能名叫「报错与警告摘要」，但老版本正则里
+#   压根没有 warning，一条 `[WARNING] 节点已弃用` 从来不会被摘要抓到。
 ISSUE_RX = re.compile(
-    r"(?i)(traceback|error|exception|failed|failure|cannot|not found"
-    r"|no module named|importerror|modulenotfound|conflict|mismatch"
+    r"(?i)(traceback|\b[\w.]*error\b|\b[\w.]*exception\b"
+    r"|\bfailed\b|\bfailure\b|\bcannot\b|\bconflict\b|\bmismatch\b|\bwarning\b"
     r"|警告|错误|失败|无法|不兼容|版本冲突)")
+
+# 行首就是 [INFO] 的行，得同时含硬错误词才算 issue —— ComfyUI 和插件的正常
+# 进度日志全是 [INFO]，混进摘要只会把真正的问题稀释掉。
+INFO_LINE_RX = re.compile(r"^\s*\[INFO\]")
+HARD_ERROR_RX = re.compile(r"(?i)(traceback|\b[\w.]*error\b|\b[\w.]*exception\b)")
 
 
 class ConsoleHighlighter(QSyntaxHighlighter):
@@ -169,22 +186,52 @@ def _divider():
     return f
 
 
-def _flat_spin(rng, special_text, tooltip):
-    """无箭头微调框：键盘直输，去掉老式上下三角。
+class _PortInput(QLineEdit):
+    """端口/数字输入框（替代无按钮 QSpinBox）。
 
-    左对齐（原来是右对齐）：这里的值多半是「默认 (8188)」「不指定」这种文字，
-    右对齐会把它们推到框的最右边，离左边的「端口 / GPU 序号」标签老远，看着断成两截。
-    限宽：端口/GPU 序号是短数字，撑满整行会显得空且难对齐。
+    PySide6 6.11.2 的 QStyleSheetStyle 在 QSpinBox 使用 NoButtons + border-radius 时，
+    会把内层 qt_spinbox_lineedit 宽度算成 1px，导致输入框看起来完全空白。
+    这里用 QLineEdit + QIntValidator 实现与 QSpinBox 相同的最小接口：
+    value() / setValue() / valueChanged。
     """
-    s = QSpinBox()
-    s.setRange(*rng)
-    if special_text:
-        s.setSpecialValueText(special_text)
-    s.setButtonSymbols(QAbstractSpinBox.NoButtons)
-    s.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-    s.setMaximumWidth(180)
-    s.setToolTip(tooltip)
-    return s
+    valueChanged = Signal(int)
+
+    def __init__(self, rng, special_text, tooltip):
+        super().__init__()
+        self._min, self._max = rng
+        self._val = self._min
+        self.setValidator(QIntValidator(self._min, self._max, self))
+        if special_text:
+            self.setPlaceholderText(special_text)
+        self.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.setFixedWidth(160)
+        self.setToolTip(tooltip)
+        self.textEdited.connect(self._on_edited)
+
+    def _on_edited(self, text: str):
+        v = int(text) if text.isdigit() else self._min
+        v = max(self._min, min(self._max, v))
+        if v != self._val:
+            self._val = v
+            self.valueChanged.emit(v)
+
+    def value(self) -> int:
+        return self._val
+
+    def setValue(self, val: int):
+        v = max(self._min, min(self._max, int(val or 0)))
+        changed = (v != self._val)
+        self._val = v
+        self.blockSignals(True)
+        self.setText("" if v == self._min else str(v))
+        self.blockSignals(False)
+        if changed:
+            self.valueChanged.emit(v)
+
+
+def _flat_spin(rng, special_text, tooltip):
+    """扁平数字输入框：键盘直输，兼容原 QSpinBox 的常用接口。"""
+    return _PortInput(rng, special_text, tooltip)
 
 
 def _probe_version(root):
@@ -733,9 +780,12 @@ class HomePage(QWidget):
         """只挑报错/警告行并带上前后各 context 行，块与块之间插省略标记。"""
         hit = set()
         for i, ln in enumerate(lines):
-            if ISSUE_RX.search(ln):
-                hit.update(range(max(0, i - context),
-                                 min(len(lines), i + context + 1)))
+            if not ISSUE_RX.search(ln):
+                continue
+            if INFO_LINE_RX.match(ln) and not HARD_ERROR_RX.search(ln):
+                continue
+            hit.update(range(max(0, i - context),
+                             min(len(lines), i + context + 1)))
         if not hit:
             return []
         picked, prev = [], None

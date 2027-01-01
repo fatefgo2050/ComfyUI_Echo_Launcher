@@ -34,6 +34,11 @@ def main() -> int:
     ap.add_argument("--stage", action="store_true",
                     help="同时复制进 release/ComfyUI_Echo_v<版本>/")
     ap.add_argument("--no-stage", action="store_true", help="同上，显式关闭")
+    ap.add_argument("--no-top-dir", action="store_true",
+                    help="不加顶层目录（老行为：解压时文件直接散落到当前目录）")
+    ap.add_argument("--exclude", action="append", default=[],
+                    metavar="相对路径前缀",
+                    help="排除 dist/ 下的这些路径（可重复）。默认已排除 logs/")
     args = ap.parse_args()
 
     src = os.path.abspath(args.src)
@@ -44,11 +49,25 @@ def main() -> int:
     name = f"ComfyUI_Echo_Launcher_v{args.version}_windows-x64.zip"
     out = os.path.join(os.path.abspath(args.out), name)
 
+    # 顶层目录名与 zip 同名（去掉 .zip），解压时自动得到一个独立文件夹。
+    # 没有它的话，dist/ 里的 data/ logs/ resources/ _internal/ 会直接散落到
+    # 用户选的目录里——解压到任何非空目录都会撞上同名目录而弹「是否覆盖」。
+    top = "" if args.no_top_dir else f"ComfyUI_Echo_Launcher_v{args.version}/"
+
+    # logs/ 是运行期生成的（launcher.log），不该随包发出去。
+    exclude = [e.strip("/").replace("\\", "/") for e in (["logs"] + args.exclude)]
+
+    def _skip(rel: str) -> bool:
+        return any(rel == e or rel.startswith(e + "/") for e in exclude)
+
     files = []
     for root, _dirs, names in os.walk(src):
         for n in names:
             p = os.path.join(root, n)
-            files.append((p, os.path.relpath(p, src).replace("\\", "/")))
+            rel = os.path.relpath(p, src).replace("\\", "/")
+            if _skip(rel):
+                continue
+            files.append((p, top + rel))
     files.sort(key=lambda x: x[1])
     if not files:
         print(f"[x] 源目录是空的：{src}", file=sys.stderr)
@@ -57,6 +76,9 @@ def main() -> int:
     total = sum(os.path.getsize(p) for p, _ in files)
     print(f"源 : {src}")
     print(f"    {len(files)} 个文件 / {total / 1024 / 1024:.1f} MB")
+    print(f"    顶层目录 : {top or '（无，文件直接散落）'}")
+    if exclude:
+        print(f"    已排除   : {', '.join(exclude)}")
     if os.path.exists(out):
         os.remove(out)
 

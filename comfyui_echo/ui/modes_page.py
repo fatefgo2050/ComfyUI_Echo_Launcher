@@ -36,7 +36,7 @@ from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox,
                                QFileDialog, QFrame, QHBoxLayout, QInputDialog,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QPushButton, QSplitter,
+                               QMenu, QPushButton, QSplitter,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout,
                                QWidget)
 
@@ -305,19 +305,29 @@ class ModesPage(QWidget):
         self.btn_mode_del.setObjectName("GhostDanger")
         self.btn_apply_now.setToolTip("把右栏这份白名单立刻应用到磁盘（不等下次启动）")
 
-        # 五个按钮按「使用频次 + 语义」分两排（两排的按钮总宽度与原来**完全一致**，
-        # 不会把这一栏挤宽）：上排 = 白名单落地（保存 = 主 / 应用 = 次），紧挨「当前模式」
-        # 下拉、最常用；下排 = 模式增删改（新建 / 重命名 / 删除，删除走 GhostDanger）。
-        # ★2026-10-12：原来是「新建 / 保存」+「重命名 / 删除 / 应用」，保存与应用被拆开、
-        #   且删除夹在应用旁边，主次与分组都不清。
-        for pair in ((self.btn_mode_save, self.btn_apply_now),
-                     (self.btn_mode_new, self.btn_mode_rename, self.btn_mode_del)):
-            rowi = QHBoxLayout()
-            rowi.setSpacing(6)
-            for b in pair:
-                rowi.addWidget(b)
-            rowi.addStretch(1)
-            mv.addLayout(rowi)
+        # 一排紧凑布局：高频操作（保存 / 应用 / 新建）直接露出，
+        # 低频的重命名 / 删除收纳进「⋯」菜单（保留 btn_mode_rename/del 以兼容测试）。
+        self.btn_mode_rename.hide()
+        self.btn_mode_del.hide()
+        self.btn_mode_more = QPushButton("⋯")
+        self.btn_mode_more.setObjectName("Mini")
+        self.btn_mode_more.setFixedHeight(24)
+        self.btn_mode_more.setMinimumWidth(40)
+        self.btn_mode_more.setToolTip("更多模式操作（重命名 / 删除）")
+        more_menu = QMenu(self.btn_mode_more)
+        act_rename = more_menu.addAction("重命名模式")
+        act_rename.triggered.connect(self._rename_mode)
+        act_del = more_menu.addAction("删除模式")
+        act_del.triggered.connect(self._del_mode)
+        self.btn_mode_more.setMenu(more_menu)
+
+        row_btns = QHBoxLayout()
+        row_btns.setSpacing(6)
+        for b in (self.btn_mode_save, self.btn_apply_now,
+                  self.btn_mode_new, self.btn_mode_more):
+            row_btns.addWidget(b)
+        row_btns.addStretch(1)
+        mv.addLayout(row_btns)
 
         # 启动行为 + 缺失插件补装（缺失明细就在下面的列表里，按钮放同一屏）
         row_mid = QHBoxLayout()

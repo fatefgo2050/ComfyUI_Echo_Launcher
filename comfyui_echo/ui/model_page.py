@@ -125,7 +125,7 @@ class ModelPage(QWidget):
         self.table.setAlternatingRowColors(True)
         self.table.setSortingEnabled(False)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        for c, w in ((1, 104), (2, 88), (3, 84), (4, 84), (5, 190), (6, 96)):
+        for c, w in ((1, 100), (2, 80), (3, 108), (4, 82), (5, 130), (6, 76)):
             self.table.setColumnWidth(c, w)
         v.addWidget(self.table, 1)
         self.table_hint = TableEmptyHint(

@@ -4,7 +4,7 @@ import os
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QGuiApplication,
                            QKeySequence, QShortcut)
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFrame, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit,
                                QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
@@ -114,9 +114,16 @@ class PluginsPage(QWidget):
         self.chk_reqs = QCheckBox("装依赖(requirements)")
         self.chk_reqs.setChecked(True)
         self.chk_only_upd = QCheckBox("仅显示可更新")
+        sep = QFrame()
+        sep.setFrameShape(QFrame.VLine)
+        sep.setFixedWidth(1)
+        sep.setStyleSheet(f"background: {style.BORDER}; margin: 4px 0;")
         bar2.addWidget(self.edit_url, 1)
         bar2.addWidget(self.btn_install)
         bar2.addWidget(self.chk_reqs)
+        bar2.addSpacing(8)
+        bar2.addWidget(sep)
+        bar2.addSpacing(8)
         bar2.addWidget(self.chk_only_upd)
         v.addLayout(bar2)
 

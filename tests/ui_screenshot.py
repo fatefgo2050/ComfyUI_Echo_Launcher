@@ -93,7 +93,12 @@ def main() -> int:
     # 「关于」现在是「系统」分区里的一级页面（原 about_dialog 对话框已删），
     # 它已经在上面按 PAGES 遍历时截过图了，这里不再单独截对话框。
     win.close()
+    left = win.ctx.shutdown_workers()
     print(f"共 {len(saved)} 张")
+    if left:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(0)
     return 0
 
 

@@ -151,6 +151,7 @@ class VersionPage(QWidget):
         self.log = QPlainTextEdit()
         self.log.setObjectName("LogView")
         self.log.setReadOnly(True)
+        self.log.setLineWrapMode(QPlainTextEdit.NoWrap)
         self.log.setPlaceholderText("选一条提交，这里显示它的完整说明与改动文件")
         rl.addWidget(self.log, 1)
 

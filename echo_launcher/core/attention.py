@@ -101,7 +101,7 @@ def describe(mode: str) -> str:
     """
     mode = normalize_mode(mode)
     if mode == "默认":
-        return "默认档：跟随设置里的 SageAttention 勾选"
+        return "默认档：跟随启动参数与兼容设置"
     return f"{mode} 档：{FLAG_BY_MODE.get(mode, '?')}"
 
 

@@ -163,7 +163,7 @@ class EnvPage(QWidget):
             lv.addWidget(c)
         lv.addStretch(2)             # 末尾权重略大，别让末卡浮在半空
         left.setWidget(inner)
-        left.setMinimumWidth(430)
+        left.setMinimumWidth(460)
         outer.addWidget(left, 0)
 
         # ---- 右：输出日志 ----
@@ -190,13 +190,14 @@ class EnvPage(QWidget):
     # 左栏分组
     # ------------------------------------------------------------------
     def _group_python(self, parent):
-        card, v = _card("当前 Python 环境")
+        btn_open = _mini("打开目录", "在资源管理器里打开 python_embeded")
+        btn_open.clicked.connect(self._open_py)
+        card, v = _card("当前 Python 环境", [btn_open])
         self.edit_py = QLineEdit()
         self.edit_py.setReadOnly(True)
         self.edit_py.setPlaceholderText("（未配置 ComfyUI 包路径）")
-        btn_open = _mini("打开目录", "在资源管理器里打开 python_embeded")
-        btn_open.clicked.connect(self._open_py)
-        _row(v, "路径", self.edit_py, extra=btn_open)
+        self.edit_py.textChanged.connect(self.edit_py.setToolTip)
+        v.addWidget(self.edit_py)
         parent.addWidget(card)
 
     def _group_mirror(self, parent):

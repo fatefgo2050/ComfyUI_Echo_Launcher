@@ -86,14 +86,16 @@ class MarketPage(QWidget):
         self.table.setAlternatingRowColors(True)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
-        for c, w in ((1, 120), (3, 180), (4, 90)):
+        for c, w in ((1, 120), (3, 120), (4, 80)):
             self.table.setColumnWidth(c, w)
+        # 标签列绝大多数条目为空，默认隐藏，把横向空间让给描述
+        self.table.setColumnHidden(3, True)
         v.addWidget(self.table, 1)
         self.table_hint = TableEmptyHint(
             self.table, "插件目录为空。点右上角「刷新目录」重新拉取 ComfyUI-Manager 的公开列表")
 
         tip = QLabel("目录来自 ComfyUI-Manager 的公开数据；安装走内置便携 Git，"
-                     "不需要系统 Git。装完请回「插件」页确认，或用「工作流」页重新分析。")
+                     "不需要系统 Git。装完请回「插件」页确认，或在「模式」页重新分析工作流。")
         tip.setObjectName("VersionHint")
         tip.setWordWrap(True)
         v.addWidget(tip)
@@ -173,7 +175,11 @@ class MarketPage(QWidget):
                                              dir_name=plugin))
             self.lbl_status.setText(f"节点反查 {len(pairs)} 条")
         else:
-            self.items = MK.search(kw, limit=MAX_ROWS)
+            raw = MK.search(kw, limit=MAX_ROWS)
+            self.items = [
+                it for it in raw
+                if not (it.name or "").upper().startswith("TEST NODEPACK:")
+            ]
             self.lbl_status.setText(f"{len(self.items)} 个插件")
         self._fill()
 

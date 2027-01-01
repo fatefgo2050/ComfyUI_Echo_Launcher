@@ -523,6 +523,13 @@ class MainWindow(QMainWindow):
                 self.ctx.runner.stop()
             except Exception:
                 pass
+            # 媒体页的缩略图线程独立于 ctx._workers，退出前必须显式收敛
+            media_page = self.pages.get("media")
+            if media_page is not None and hasattr(media_page, "_stop_worker"):
+                try:
+                    media_page._stop_worker()
+                except Exception:
+                    pass
             if self.tray is not None:
                 self.tray.stop()
                 self.tray = None

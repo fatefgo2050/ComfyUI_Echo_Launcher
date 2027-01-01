@@ -559,12 +559,12 @@ def main() -> int:
     # （主窗口的 nodemap 构建、插件页的插件扫描），进程退出时若还在跑，Qt 会报
     # "QThread: Destroyed while thread '' is still running" 并以 0xC0000409 收场。
     # 测试本身是通过的，但这个退出码会让脚本/CI 误判成失败。
-    for _w in list(getattr(getattr(win, "ctx", None), "_workers", []) or []):
-        try:
-            _w.wait(15000)
-        except Exception:
-            pass
     win.close()
+    left = win.ctx.shutdown_workers()
+    if left:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(0)
     return 0
 
 

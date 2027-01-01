@@ -100,8 +100,8 @@ def _rich(text: str) -> str:
     return out
 
 
-def _para(text: str, object_name: str = "AboutText", center: bool = True) -> QLabel:
-    """正文段落。**默认居中对齐**（这一页整页居中）。含行内代码的走富文本。"""
+def _para(text: str, object_name: str = "AboutText", center: bool = False) -> QLabel:
+    """正文段落。默认左对齐（品牌块仍保持居中），提升长段与列表的可读性。"""
     lab = QLabel()
     lab.setObjectName(object_name)
     lab.setWordWrap(True)
@@ -117,17 +117,10 @@ def _para(text: str, object_name: str = "AboutText", center: bool = True) -> QLa
 
 
 def _bullet(parent, text: str):
-    """「● + 文字」条目 —— **整行居中**，圆点直接内联在文字前面。
-
-    居中版式别再搞「固定宽圆点列 + 左对齐文字」：那样圆点被推到卡片左缘、
-    而正文居中，两者错位得像两块不相干的东西。这里把「●」并进同一段文字里，
-    整行（含圆点）以页面中线为轴，折行时续行也居中。
-
-    ⚠ 不用 `QHBoxLayout + 固定宽圆点` 的原因还有一个：`wordWrap` 的 QLabel
-    `sizeHint()` 宽度是废数，放进 QHBoxLayout 给 stretch=0 会被压成 144px
-    （实测一条能力折成三四行窄条）。
-    """
-    parent.addWidget(_para("●   " + text))
+    """「● + 文字」条目 —— 左对齐，圆点对齐在同一竖线上，方便快速扫读。"""
+    lab = _para("●  " + text, center=False)
+    lab.setContentsMargins(8, 0, 0, 0)
+    parent.addWidget(lab)
 
 
 # --------------------------------------------------------------------------- #

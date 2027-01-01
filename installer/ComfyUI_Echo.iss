@@ -98,6 +98,7 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 ; 只清理我们自己生成的空目录，用户数据由下面的代码按需删
 Type: dirifempty; Name: "{app}\logs"
 Type: dirifempty; Name: "{app}\data"
+Type: dirifempty; Name: "{app}\_internal"
 Type: dirifempty; Name: "{app}\resources"
 Type: dirifempty; Name: "{app}"
 

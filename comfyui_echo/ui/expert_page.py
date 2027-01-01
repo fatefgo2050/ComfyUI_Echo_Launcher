@@ -221,13 +221,50 @@ class ExpertPage(QWidget):
     # 卡片构建
     # ------------------------------------------------------------------
     def _card_checks(self, parent):
+        # 常用开关直接展示；低频/调试项默认折叠，保持页面简洁
+        COMMON_KEYS = {
+            "enable_manager",
+            "disable_xformers",
+            "disable_metadata",
+            "cors_listen",
+            "disable_smart_memory",
+            "force_upcast_attention",
+            "dont_upcast_attention",
+        }
         card, v = _card("通用设置")
-        # 单列（TE 同款）：两列会把「启用确定性算法（…）」这类长文案挤到裁字
-        for i, (key, label, tip) in enumerate(CHECKS):
+        extra_checks = []
+        for key, label, tip in CHECKS:
             c = QCheckBox(label)
             c.setToolTip(tip)
             self.checks[key] = c
-            v.addWidget(c)
+            if key in COMMON_KEYS:
+                v.addWidget(c)
+            else:
+                extra_checks.append(c)
+
+        if extra_checks:
+            btn_more = QPushButton("▸ 更多高级开关（10 项）")
+            btn_more.setObjectName("Ghost")
+            btn_more.setCursor(Qt.PointingHandCursor)
+            btn_more.setCheckable(True)
+            v.addSpacing(6)
+            v.addWidget(btn_more, 0, Qt.AlignLeft)
+
+            more_box = plain_box()
+            mv = QVBoxLayout(more_box)
+            mv.setContentsMargins(0, 4, 0, 0)
+            mv.setSpacing(6)
+            for c in extra_checks:
+                mv.addWidget(c)
+            more_box.setVisible(False)
+            v.addWidget(more_box)
+
+            def _toggle_more(checked):
+                more_box.setVisible(checked)
+                btn_more.setText(
+                    f"{'▾ 收起' if checked else '▸ 更多'}高级开关（{len(extra_checks)} 项）")
+
+            btn_more.toggled.connect(_toggle_more)
         parent.addWidget(card)
 
     def _card_precision(self, parent):

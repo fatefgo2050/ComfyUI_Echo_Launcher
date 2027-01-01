@@ -11,8 +11,8 @@ import os
 
 from PySide6.QtCore import (QSize, Qt, QThread, QTimer, QUrl,
                             Signal)
-from PySide6.QtGui import (QDesktopServices, QDragEnterEvent, QDropEvent,
-                           QPixmap)
+from PySide6.QtGui import (QColor, QDesktopServices, QDragEnterEvent, QDropEvent,
+                           QIcon, QPixmap)
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog,
                                QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem,
@@ -480,6 +480,13 @@ class MediaPage(QWidget):
         self.grid.clear()
         self._visible_items = []
         groups = M.group_items(self.items, self.combo_group.currentText())
+        placeholder = getattr(self, "_placeholder_icon", None)
+        if placeholder is None:
+            pm = QPixmap(THUMB, THUMB)
+            pm.fill(QColor("#f1efe9"))
+            placeholder = QIcon(pm)
+            self._placeholder_icon = placeholder
+
         for group_name, group_items in groups:
             if group_name:
                 header = QListWidgetItem(f"▾ {group_name}  ({len(group_items)})")
@@ -497,6 +504,7 @@ class MediaPage(QWidget):
                 cell = QListWidgetItem(text)
                 cell.setToolTip(item.path)
                 cell.setTextAlignment(Qt.AlignHCenter)
+                cell.setIcon(placeholder)
                 cell.setData(ROLE_MEDIA, item)
                 self.grid.addItem(cell)
         self.lbl_count.setText(f"{len(self.items)} 个文件 / {len(groups)} 组")

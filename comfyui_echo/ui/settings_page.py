@@ -98,7 +98,7 @@ class SettingsPage(QWidget):
         self.fields = {}
 
         page_header(outer, "设置", "启动器自身的偏好（改动即时保存）；"
-                                   "代理/镜像/注意力在「专家模式」页")
+                                   "代理在「启动 → 网络」，镜像在「环境 / ComfyUI 内核」，注意力在「专家模式」")
 
         # ---- 四张分组卡：**一行两张** ----
         # 配对不是随便配的，是按**卡内容高度**配的：
@@ -135,9 +135,17 @@ class SettingsPage(QWidget):
         # 分组名原来叫「关于」—— 和侧栏那个新的「关于」页撞名，改成它实际做的事
         # （这里有 owner/name 与 Token 输入、「检查更新」的真实实现，是关于页指过来的地方）。
         f_ver, g4 = _card("版本与更新")
+        ver_row = QHBoxLayout()
+        ver_row.setContentsMargins(0, 0, 0, 0)
+        ver_row.setSpacing(8)
+        ver_lbl = QLabel("当前版本")
+        ver_lbl.setObjectName("FormLabel")
         self.lbl_ver = QLabel("")
         self.lbl_ver.setObjectName("VersionHint")
-        _row(g4, "当前版本", self.lbl_ver)
+        ver_row.addWidget(ver_lbl)
+        ver_row.addWidget(self.lbl_ver)
+        ver_row.addStretch(1)
+        g4.addLayout(ver_row)
         btn_bar = QHBoxLayout()
         btn_bar.setContentsMargins(0, 0, 0, 0)
         btn_bar.setSpacing(BTN_GAP)

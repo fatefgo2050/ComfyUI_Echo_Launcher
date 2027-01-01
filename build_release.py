@@ -169,7 +169,7 @@ def pyinstaller_args(console: bool, jobs: int, name: str, entry: str) -> list[st
     args = [
         VENV_PY, "-m", "PyInstaller",
         "--noconfirm", "--clean",
-        "--onefile",
+        "--onedir",
         "--noupx",
         "--windowed" if not console else "--console",
         f"--icon={ICON}",
@@ -307,19 +307,22 @@ def main() -> int:
 
     os.makedirs(OUT_DIR, exist_ok=True)
 
-    for name in ((f"{BUILD_NAME}.exe", RELEASE_NAME) if not diag else ()):
+    for name in ((f"{BUILD_NAME}.exe", RELEASE_NAME, "_internal", build_name) if not diag else (build_name,)):
         p = os.path.join(OUT_DIR, name)
-        if os.path.exists(p):
+        if os.path.isdir(p):
+            shutil.rmtree(p)
+        elif os.path.exists(p):
             os.remove(p)
 
     if opts.tool == "pyinstaller":
         args = pyinstaller_args(console, opts.jobs, build_name, entry)
     else:
         args = nuitka_args(console, opts.jobs)
+    mode_tag = "onedir" if opts.tool == "pyinstaller" else "onefile"
     print("=" * 72)
     print("工具 :", opts.tool)
     print("入口 :", entry)
-    print("模式 :", "onefile + " + ("console" if console else "no-console")
+    print("模式 :", f"{mode_tag} + " + ("console" if console else "no-console")
           + ("  [诊断]" if diag else ""))
     print("输出 :", OUT_DIR)
     print("=" * 72)
@@ -331,7 +334,9 @@ def main() -> int:
         return proc.returncode
     print(f"\n[√] 构建完成，用时 {time.time() - t0:.0f}s")
 
-    built = os.path.join(OUT_DIR, f"{build_name}.exe")
+    # onedir 模式会产出 dist/<build_name>/<build_name>.exe 和 dist/<build_name>/_internal/
+    built_dir = os.path.join(OUT_DIR, build_name)
+    built = os.path.join(built_dir, f"{build_name}.exe") if os.path.isdir(built_dir) else os.path.join(OUT_DIR, f"{build_name}.exe")
     if not os.path.isfile(built):
         print(f"[x] 没找到产物：{built}", file=sys.stderr)
         return 3
@@ -341,7 +346,15 @@ def main() -> int:
         return 0
 
     final = os.path.join(OUT_DIR, RELEASE_NAME)
-    os.replace(built, final)
+    if os.path.isdir(built_dir):
+        internal_src = os.path.join(built_dir, "_internal")
+        internal_dst = os.path.join(OUT_DIR, "_internal")
+        if os.path.isdir(internal_src):
+            shutil.move(internal_src, internal_dst)
+        os.replace(built, final)
+        shutil.rmtree(built_dir, ignore_errors=True)
+    else:
+        os.replace(built, final)
 
     res_bytes = 0
     if not opts.no_resources:
@@ -354,17 +367,20 @@ def main() -> int:
         data_bytes = copy_data()
 
     exe_bytes = _du(final)
+    internal_bytes = _du(os.path.join(OUT_DIR, "_internal"))
     print("\n" + "=" * 72)
     print("发布产物")
     print("-" * 72)
     print(f"  {os.path.basename(final):<34}{_mb(exe_bytes)}")
+    if internal_bytes:
+        print(f"  {'_internal/':<34}{_mb(internal_bytes)}")
     if res_bytes:
         print(f"  {'resources/':<34}{_mb(res_bytes)}")
     if data_bytes:
         print(f"  {'data/':<34}{_mb(data_bytes)}")
-    print(f"  {'合计':<34}{_mb(exe_bytes + res_bytes + data_bytes)}")
+    print(f"  {'合计':<34}{_mb(exe_bytes + internal_bytes + res_bytes + data_bytes)}")
     print("-" * 72)
-    print("分发：把 dist/ 整个拷给用户；exe 必须与 resources/ 同级。")
+    print("分发：把 dist/ 整个拷给用户；exe 必须与 _internal/、resources/ 同级。")
     print("=" * 72)
     return 0
 
